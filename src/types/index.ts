@@ -164,6 +164,23 @@ export interface PendingPermission {
   resolve: (value: boolean) => void;
 }
 
+// 检查点（用于崩溃恢复）
+export interface Checkpoint {
+  version: string;
+  timestamp: string;
+  currentRound: number;
+  previousPlan: string | null;
+  designConversation: AgentMessage[];
+  acceptanceCriteria: AcceptanceCriterion[];
+  failCount: number;
+  maxRounds: number;
+  messages: AgentMessage[];
+  isRunning: boolean;
+  lastPhase: 'director' | 'worker' | 'reviewer' | 'merge' | null;
+  workerOutputs?: { workerId: string; workerName: string; output: string }[];
+  reviewResults?: { workerId: string; workerName: string; reviewText: string; passed: boolean }[];
+}
+
 export interface AIProviderConfig {
   id: string;
   name: string;
@@ -301,6 +318,11 @@ export interface IPCAPI {
   
   // 打开外部链接
   openExternal: (url: string) => Promise<void>;
+  
+  // 检查点
+  checkpointSave: (projectPath: string, checkpoint: Checkpoint) => Promise<void>;
+  checkpointLoad: (projectPath: string) => Promise<Checkpoint | null>;
+  checkpointDelete: (projectPath: string) => Promise<void>;
   
   // 事件监听
   onExecutionLog: (callback: (log: ExecutionLog) => void) => void;

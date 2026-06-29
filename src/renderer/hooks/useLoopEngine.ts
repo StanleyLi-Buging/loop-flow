@@ -1,6 +1,6 @@
 import { useStore } from '../store'
 import { AgentEngine, DEFAULT_ENGINE_CONFIG } from '../engine'
-import type { AgentConfig, AgentMessage, ExecutionLog, AcceptanceCriterion } from '@loop-types'
+import type { AgentConfig, AgentMessage, ExecutionLog, AcceptanceCriterion, Checkpoint } from '@loop-types'
 
 /**
  * 团队讨论式多 Agent 协调引擎
@@ -43,10 +43,18 @@ class LoopOrchestrator {
       throw new Error('缺少总监或执行角色')
     }
 
+    // 检查点恢复
+    const { restored, startFromPhase, checkpoint } = await this.checkAndRestoreCheckpoint()
+    if (restored) {
+      this.addLog('info', `从检查点恢复：${startFromPhase} 阶段，继续执行...`)
+    }
+
     this.abortController = new AbortController()
     state.setRunning(true)
     state.setPaused(false)
-    state.clearLogs()
+    if (!restored) {
+      state.clearLogs()
+    }
 
     const engineConfig = {
       ...DEFAULT_ENGINE_CONFIG,
@@ -64,7 +72,7 @@ class LoopOrchestrator {
     this.registerEventListeners()
 
     try {
-      await this.runOrchestration(director, workers, reviewer, currentProject.path)
+      await this.runOrchestration(director, workers, reviewer, currentProject.path, restored, startFromPhase, checkpoint)
     } catch (err: any) {
       if (err.name !== 'AbortError') {
         console.error('Loop 执行错误:', err)
@@ -173,12 +181,19 @@ class LoopOrchestrator {
     director: AgentConfig,
     workers: AgentConfig[],
     reviewer: AgentConfig | undefined,
-    projectPath: string
+    projectPath: string,
+    restored: boolean = false,
+    startFromPhase: 'director' | 'worker' | 'reviewer' | 'merge' | null = null,
+    checkpoint: Checkpoint | null = null
   ) {
     const { settings, acceptanceCriteria, designConversation } = useStore.getState()
-    let iteration = 0
-    let failCount = 0
+    let iteration = useStore.getState().iteration || 0
+    let failCount = useStore.getState().failCount || 0
     const maxIterations = 50
+    let restoredPhase = startFromPhase
+    let skipDirector = restored && (restoredPhase === 'director' || restoredPhase === 'worker' || restoredPhase === 'merge' || restoredPhase === 'reviewer')
+    let skipWorker = restored && (restoredPhase === 'worker' || restoredPhase === 'merge' || restoredPhase === 'reviewer')
+    let skipReviewer = restored && (restoredPhase === 'reviewer')
 
     // 尝试恢复之前的状态（如果暂停后重启）
     const snapshot = await this.loadStateSnapshot()
@@ -255,6 +270,9 @@ class LoopOrchestrator {
 
       this.addLog('success', '总监计划完成')
       useStore.getState().removeActiveAgent(director.id)
+
+      // 保存检查点：Director 计划完成
+      await this.saveCheckpoint(iteration, failCount, cleanPlan, 'director')
 
       // 把总监计划存入消息记录（清理掉 CHANGE 标记）
       useStore.getState().addMessage({
@@ -509,6 +527,12 @@ class LoopOrchestrator {
 
       this.addLog('success', `工作员执行完成，成功 ${passedWorkers.length} / ${workers.length}`)
 
+      // 保存检查点：Worker 执行和合并完成（包含 workerOutputs）
+      await this.saveCheckpoint(
+        iteration, failCount, this.previousPlan, 'merge',
+        workerOutputs.map(w => ({ workerId: w.worker.id, workerName: w.worker.name, output: w.output }))
+      )
+
       // ===== 4.5 Worker 执行后文件存在检查 =====
       let hasEmptyWorker = false
       for (const wr of passedWorkers) {
@@ -538,6 +562,7 @@ class LoopOrchestrator {
 
       // ===== 5. Reviewer 验收（并行） =====
       let allPassed = true
+      let reviewResults: { worker: AgentConfig; reviewText: string; passed: boolean }[] = []
       if (reviewer && workerOutputs.length > 0) {
         useStore.getState().addActiveAgent(reviewer.id)
         this.addLog('info', `审核员正在验收 ${workerOutputs.length} 个产出...`)
@@ -560,7 +585,7 @@ class LoopOrchestrator {
           return { worker, reviewText, passed }
         })
 
-        const reviewResults = await Promise.all(reviewPromises)
+        reviewResults = await Promise.all(reviewPromises)
 
         for (const { worker, reviewText, passed } of reviewResults) {
           if (passed) {
@@ -582,6 +607,13 @@ class LoopOrchestrator {
       } else {
         this.addLog('info', '无审核员，跳过验收')
       }
+
+      // 保存检查点：Reviewer 验收完成
+      await this.saveCheckpoint(
+        iteration, failCount, this.previousPlan, 'reviewer',
+        undefined,
+        reviewResults.map(r => ({ workerId: r.worker.id, workerName: r.worker.name, reviewText: r.reviewText, passed: r.passed }))
+      )
 
       if (this.abortController?.signal.aborted) break
 
@@ -645,14 +677,18 @@ class LoopOrchestrator {
       }
     }
 
+    // 执行完成，清除检查点
+    await this.clearCheckpoint()
+
     this.addLog('info', `\n=== Loop 执行结束，共 ${iteration} 轮迭代 ===`)
   }
 
   // ===== 团队讨论 =====
 
   /**
-   * 召开团队技术讨论会
-   * 每个团队成员（Worker + Reviewer）对 Director 的计划发表技术意见
+   * 召开团队技术讨论会（P2P 版本）
+   * 每个 Worker 按顺序发言，可以看到之前所有成员的意见
+   * 支持一轮 Worker 之间的直接回复
    */
   private async runTeamDiscussion(
     director: AgentConfig,
@@ -664,34 +700,20 @@ class LoopOrchestrator {
     const allMembers = [...workers, ...(reviewer ? [reviewer] : [])]
     const checklist = criteria.map(c => `- ${c.description}`).join('\n')
 
-    this.addLog('info', `🗣️ 召开团队讨论会，共 ${allMembers.length} 人同时发言...`)
+    this.addLog('info', `🗣️ 召开团队讨论会，共 ${allMembers.length} 人...`)
 
-    const opinionPromises = allMembers.map(async (member) => {
-      if (this.abortController?.signal.aborted) return null
+    // 第一轮：所有成员按顺序发表意见（后续成员可以看到之前的意见）
+    const sharedDiscussion: string[] = []
+    
+    for (const member of allMembers) {
+      if (this.abortController?.signal.aborted) break
 
       useStore.getState().addActiveAgent(member.id)
 
       const engine = member.role === 'reviewer' ? this.reviewerEngine : this.workerEngines.get(member.id)
-      if (!engine) return null
+      if (!engine) continue
 
-      const prompt = `${member.systemPrompt}
-
-${this.getSkillsAndCasesInjection()}
-
-## 快速技术确认（30秒）
-
-总监提出了以下任务计划：
-
-${directorPlan.slice(0, 1500)}${directorPlan.length > 1500 ? '...' : ''}
-
-## 你的任务
-你是 ${member.name}，请快速确认以下三点（每点最多2句话，总字数不超过200字）：
-
-1. **你的任务是否清晰？** 如果计划中分配给你的任务不明确，请指出。
-2. **方案是否可行？** 技术方案有致命缺陷吗？能否完成？
-3. **有什么风险或前置条件？** 只需要说最关键的一点。
-
-如果计划没问题，直接说「同意，可以执行」。不要展开讨论细节。`
+      const prompt = this.buildTeamDiscussionPrompt(member, directorPlan, sharedDiscussion, checklist)
 
       const result = await engine.executeTurn(
         member,
@@ -717,12 +739,134 @@ ${directorPlan.slice(0, 1500)}${directorPlan.length > 1500 ? '...' : ''}
         timestamp: new Date().toISOString()
       })
 
-      return `[${member.name} 的意见]\n${opinion}`
-    })
+      sharedDiscussion.push(`[${member.name} 的意见]\n${opinion}`)
+    }
 
-    const opinions = (await Promise.all(opinionPromises)).filter((op): op is string => op !== null)
+    // 检测是否需要 P2P 回复轮（如果某成员明确引用了其他成员）
+    const hasP2PReference = this.detectP2PReference(sharedDiscussion.join('\n\n'), allMembers)
+    
+    if (hasP2PReference && !this.abortController?.signal.aborted) {
+      this.addLog('info', '检测到成员间直接引用，触发 P2P 回复轮...')
+      
+      for (const member of allMembers) {
+        if (this.abortController?.signal.aborted) break
 
-    return opinions.join('\n\n==========\n\n')
+        const engine = member.role === 'reviewer' ? this.reviewerEngine : this.workerEngines.get(member.id)
+        if (!engine) continue
+
+        useStore.getState().addActiveAgent(member.id)
+
+        const p2pPrompt = this.buildP2PReplyPrompt(member, directorPlan, sharedDiscussion, checklist)
+        
+        const result = await engine.executeTurn(
+          member,
+          useStore.getState().currentProject?.path || '',
+          [],
+          p2pPrompt
+        )
+
+        const reply = result.messages
+          .filter(m => m.role === 'assistant')
+          .map(m => m.content)
+          .join('\n')
+
+        // 只保存非空回复
+        if (reply.trim() && reply.trim() !== '无' && reply.trim().toLowerCase() !== 'no') {
+          sharedDiscussion.push(`[${member.name} 的回复]\n${reply}`)
+          
+          useStore.getState().addMessage({
+            id: `p2p-${Date.now()}-${member.id}`,
+            agentId: member.id,
+            role: 'assistant',
+            content: `【P2P 回复】\n${reply}`,
+            timestamp: new Date().toISOString()
+          })
+        }
+
+        useStore.getState().removeActiveAgent(member.id)
+      }
+    }
+
+    return sharedDiscussion.join('\n\n')
+  }
+
+  private buildTeamDiscussionPrompt(
+    member: AgentConfig,
+    directorPlan: string,
+    sharedDiscussion: string[],
+    checklist: string
+  ): string {
+    const previousOpinions = sharedDiscussion.length > 0
+      ? `## 之前成员的意见\n${sharedDiscussion.join('\n\n')}\n\n你可以同意、补充或反驳以上意见。`
+      : '你是第一个发言的成员。'
+
+    return `${member.systemPrompt}
+
+${this.getSkillsAndCasesInjection()}
+
+## 快速技术确认
+
+总监提出了以下任务计划：
+
+${directorPlan.slice(0, 1500)}${directorPlan.length > 1500 ? '...' : ''}
+
+${previousOpinions}
+
+## 验收标准
+${checklist || '（未设置）'}
+
+## 你的任务
+你是 ${member.name}，请发表你的意见：
+
+1. **你的任务是否清晰？** 如果计划中分配给你的任务不明确，请指出。
+2. **方案是否可行？** 技术方案有致命缺陷吗？
+3. **有什么风险或前置条件？**
+
+如果计划没问题，直接说「同意，可以执行」。
+如果前面的成员提出了有价值的问题，你可以直接回复（如"我同意 XXX 的观点"）。`
+  }
+
+  private buildP2PReplyPrompt(
+    member: AgentConfig,
+    directorPlan: string,
+    sharedDiscussion: string[],
+    checklist: string
+  ): string {
+    return `${member.systemPrompt}
+
+## 团队讨论记录
+${sharedDiscussion.join('\n\n')}
+
+## 你的任务
+你是 ${member.name}。
+
+请检查是否有其他成员的意见需要回复：
+- 如果有人提出了问题或风险，而你作为负责相关模块的成员，请回复如何解决。
+- 如果有人直接回复了你，请确认或澄清。
+- 如果没有需要回复的，直接说"无"。
+
+回复要求：简洁，最多2句话。不要重复之前说过的话。`
+  }
+
+  private detectP2PReference(discussion: string, members: AgentConfig[]): boolean {
+    const referencePatterns = [
+      /同意\s+\w+/, /不同意\s+\w+/, /回复\s+\w+/, /针对\s+\w+/,
+      /赞同\s+\w+/, /反对\s+\w+/, /补充\s+\w+/, /关于\s+\w+/,
+      /agree with\s+\w+/i, /disagree with\s+\w+/i, /reply to\s+\w+/i,
+      /refer to\s+\w+/i, /in response to\s+\w+/i
+    ]
+    
+    for (const pattern of referencePatterns) {
+      if (pattern.test(discussion)) return true
+    }
+    
+    // 检测是否直接提到了其他成员的名字
+    for (const member of members) {
+      const regex = new RegExp(`(?:@|提到|引用|针对|回复|同意|反对|赞同|不同意|补充|关于|agree with|disagree with|reply to|in response to)\\s*${member.name}`, 'i')
+      if (regex.test(discussion)) return true
+    }
+    
+    return false
   }
 
   /**
@@ -1050,6 +1194,98 @@ ${checklist || '（未设置验收标准）'}${workspaceHint}
 - 如果执行任务时遇到问题，请描述具体问题
 
 请开始执行你的任务。`
+  }
+
+  // ===== 检查点保存/恢复 =====
+
+  private async saveCheckpoint(
+    iteration: number,
+    failCount: number,
+    previousPlan: string | null,
+    lastPhase: 'director' | 'worker' | 'reviewer' | 'merge' | null,
+    workerOutputs?: { workerId: string; workerName: string; output: string }[],
+    reviewResults?: { workerId: string; workerName: string; reviewText: string; passed: boolean }[]
+  ): Promise<void> {
+    const state = useStore.getState()
+    if (!state.currentProject) return
+
+    const checkpoint = {
+      version: '1.0',
+      timestamp: new Date().toISOString(),
+      currentRound: iteration,
+      previousPlan,
+      designConversation: state.designConversation,
+      acceptanceCriteria: state.acceptanceCriteria,
+      failCount,
+      maxRounds: 50,
+      messages: state.messages,
+      isRunning: state.isRunning,
+      lastPhase,
+      workerOutputs,
+      reviewResults
+    }
+
+    try {
+      await window.electronAPI.checkpointSave(state.currentProject.path, checkpoint)
+      console.log(`[Checkpoint] 已保存: ${lastPhase} 阶段, 迭代 ${iteration}`)
+    } catch (err) {
+      console.error('[Checkpoint] 保存失败:', err)
+    }
+  }
+
+  private async checkAndRestoreCheckpoint(): Promise<{ restored: boolean; startFromPhase: 'director' | 'worker' | 'reviewer' | 'merge' | null; checkpoint: Checkpoint | null }> {
+    const state = useStore.getState()
+    if (!state.currentProject) return { restored: false, startFromPhase: null, checkpoint: null }
+
+    const checkpoint = await window.electronAPI.checkpointLoad(state.currentProject.path)
+    if (!checkpoint) return { restored: false, startFromPhase: null, checkpoint: null }
+
+    // 版本检查
+    if (checkpoint.version !== '1.0') {
+      console.warn('[Checkpoint] 版本不匹配，忽略旧检查点')
+      await window.electronAPI.checkpointDelete(state.currentProject.path)
+      return { restored: false, startFromPhase: null, checkpoint: null }
+    }
+
+    // 检查是否已完成（上一轮是最终轮）
+    if (checkpoint.lastPhase === 'merge' && checkpoint.failCount === 0) {
+      // 上一轮已完成且没有失败，删除检查点
+      await window.electronAPI.checkpointDelete(state.currentProject.path)
+      return { restored: false, startFromPhase: null, checkpoint: null }
+    }
+
+    // 弹窗确认
+    const stateText = checkpoint.lastPhase
+      ? `上次执行到 ${checkpoint.lastPhase} 阶段，迭代 ${checkpoint.currentRound}`
+      : '上次有未完成的执行'
+    
+    const shouldRestore = await this.waitForUserApproval(
+      '检查点恢复',
+      `${stateText}。\n保存时间：${new Date(checkpoint.timestamp).toLocaleString()}`,
+      '是否从检查点恢复？',
+      'checkpoint-restore'
+    )
+
+    if (!shouldRestore) {
+      await window.electronAPI.checkpointDelete(state.currentProject.path)
+      return { restored: false, startFromPhase: null, checkpoint: null }
+    }
+
+    // 恢复状态
+    state.setDesignConversation(checkpoint.designConversation)
+    state.setAcceptanceCriteria(checkpoint.acceptanceCriteria)
+    state.setMessages(checkpoint.messages)
+
+    console.log(`[Checkpoint] 已恢复: ${checkpoint.lastPhase} 阶段, 迭代 ${checkpoint.currentRound}`)
+    return { restored: true, startFromPhase: checkpoint.lastPhase, checkpoint }
+  }
+
+  private async clearCheckpoint(): Promise<void> {
+    const state = useStore.getState()
+    if (state.currentProject) {
+      await window.electronAPI.checkpointDelete(state.currentProject.path)
+      console.log('[Checkpoint] 已清理')
+    }
   }
 
   private buildReviewerPrompt(

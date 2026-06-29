@@ -709,6 +709,32 @@ function registerIPCHandlers() {
     await shell.openExternal(url)
   })
 
+  // 检查点：保存
+  ipcMain.handle('checkpoint:save', async (_event, projectPath: string, checkpoint: any) => {
+    const checkpointPath = path.join(projectPath, '.loop', 'checkpoint.json')
+    await fs.mkdir(path.dirname(checkpointPath), { recursive: true })
+    await fs.writeFile(checkpointPath, JSON.stringify(checkpoint, null, 2))
+  })
+
+  // 检查点：加载
+  ipcMain.handle('checkpoint:load', async (_event, projectPath: string) => {
+    const checkpointPath = path.join(projectPath, '.loop', 'checkpoint.json')
+    try {
+      const data = await fs.readFile(checkpointPath, 'utf-8')
+      return JSON.parse(data)
+    } catch {
+      return null
+    }
+  })
+
+  // 检查点：删除
+  ipcMain.handle('checkpoint:delete', async (_event, projectPath: string) => {
+    const checkpointPath = path.join(projectPath, '.loop', 'checkpoint.json')
+    try {
+      await fs.unlink(checkpointPath)
+    } catch {}
+  })
+
   // 读取目录文件列表（返回完整路径）
   ipcMain.handle('file:listDirectory', async (_event, dirPath: string) => {
     try {
@@ -913,23 +939,51 @@ function registerIPCHandlers() {
 
     for (const [filePath, owners] of fileOwners) {
       if (owners.length > 1) {
-        // 冲突：多个 Worker 创建同名文件，自动重命名并全部合并
+        // 冲突：多个 Worker 创建同名文件
+        // 先读取所有文件内容，检查是否相同
+        const contents: string[] = []
         for (const workerId of owners) {
           const sourcePath = path.join(workspaceRoot, workerId, filePath)
-          const ext = path.extname(filePath)
-          const base = path.basename(filePath, ext)
-          const dir = path.dirname(filePath)
-          const renamedFile = dir === '.' ? `${base}_${workerId}${ext}` : path.join(dir, `${base}_${workerId}${ext}`)
-          const destPath = path.join(projectPath, renamedFile)
+          try {
+            const content = await fs.readFile(sourcePath, 'utf-8')
+            contents.push(content)
+          } catch {
+            contents.push('')
+          }
+        }
+        
+        const allSame = contents.every(c => c === contents[0])
+        
+        if (allSame) {
+          // 内容相同，只复制一份
+          const sourcePath = path.join(workspaceRoot, owners[0], filePath)
+          const destPath = path.join(projectPath, filePath)
           if (!isPathInside(destPath, projectPath)) {
-            conflicts.push({ file: renamedFile, workers: [workerId] })
+            conflicts.push({ file: filePath, workers: owners })
             continue
           }
           await fs.mkdir(path.dirname(destPath), { recursive: true })
           await fs.copyFile(sourcePath, destPath)
-          merged.push(renamedFile)
+          merged.push(filePath)
+        } else {
+          // 内容不同，自动重命名
+          for (const workerId of owners) {
+            const sourcePath = path.join(workspaceRoot, workerId, filePath)
+            const ext = path.extname(filePath)
+            const base = path.basename(filePath, ext)
+            const dir = path.dirname(filePath)
+            const renamedFile = dir === '.' ? `${base}_${workerId}${ext}` : path.join(dir, `${base}_${workerId}${ext}`)
+            const destPath = path.join(projectPath, renamedFile)
+            if (!isPathInside(destPath, projectPath)) {
+              conflicts.push({ file: renamedFile, workers: [workerId] })
+              continue
+            }
+            await fs.mkdir(path.dirname(destPath), { recursive: true })
+            await fs.copyFile(sourcePath, destPath)
+            merged.push(renamedFile)
+          }
+          conflicts.push({ file: filePath, workers: owners })
         }
-        conflicts.push({ file: filePath, workers: owners })
       } else {
         // 无冲突，复制到主目录
         const sourcePath = path.join(workspaceRoot, owners[0], filePath)

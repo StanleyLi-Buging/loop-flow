@@ -119,6 +119,14 @@ const api: IPCAPI = {
   openExternal: (url: string) =>
     ipcRenderer.invoke('open:external', url),
   
+  // 检查点
+  checkpointSave: (projectPath: string, checkpoint: any) =>
+    ipcRenderer.invoke('checkpoint:save', projectPath, checkpoint),
+  checkpointLoad: (projectPath: string) =>
+    ipcRenderer.invoke('checkpoint:load', projectPath),
+  checkpointDelete: (projectPath: string) =>
+    ipcRenderer.invoke('checkpoint:delete', projectPath),
+  
   // 事件监听
   onExecutionLog: (callback: (log: any) => void) => {
     ipcRenderer.on('execution:log', (_event, log) => callback(log))
