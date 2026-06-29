@@ -1,0 +1,87 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-loop-bg text-loop-text antialiased;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+  
+  * {
+    @apply border-loop-border;
+  }
+}
+
+@layer components {
+  .loop-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  
+  .loop-scrollbar::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+  
+  .loop-scrollbar::-webkit-scrollbar-thumb {
+    @apply bg-gray-300 rounded-full;
+  }
+  
+  .loop-scrollbar::-webkit-scrollbar-thumb:hover {
+    @apply bg-gray-400;
+  }
+  
+  .agent-node {
+    @apply rounded-xl border bg-white shadow-sm transition-all duration-300;
+  }
+  
+  .agent-node:hover {
+    @apply shadow-md;
+    z-index: 50;
+  }
+  
+  .react-flow__node {
+    z-index: 10;
+  }
+  
+  .react-flow__node:hover {
+    z-index: 50;
+  }
+  
+  .react-flow__edge {
+    z-index: 1;
+  }
+  
+  .react-flow__edges {
+    z-index: 1;
+  }
+  
+  .react-flow__nodes {
+    z-index: 2;
+  }
+  
+  .agent-node.active {
+    @apply ring-2 ring-loop-primary;
+  }
+  
+  .chat-panel {
+    @apply bg-white border-l flex flex-col;
+  }
+  
+  .sidebar-item {
+    @apply flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-loop-text-secondary 
+           hover:bg-gray-100 hover:text-loop-text cursor-pointer transition-colors;
+  }
+  
+  .sidebar-item.active {
+    @apply bg-gray-100 text-loop-text font-medium;
+  }
+}
+
+@layer utilities {
+  .loop-text-ellipsis {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

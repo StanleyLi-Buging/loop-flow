@@ -1,0 +1,23 @@
+FROM node:20-slim
+
+# 安装常用工具和运行时
+RUN apt-get update && apt-get install -y \
+    git \
+    python3 \
+    python3-pip \
+    python3-venv \
+    curl \
+    wget \
+    unzip \
+    zip \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# 安装全局 npm 包
+RUN npm install -g pnpm yarn typescript ts-node
+
+# 创建工作目录
+WORKDIR /workspace
+
+# 默认命令：保持容器运行
+CMD ["tail", "-f", "/dev/null"]
