@@ -4,7 +4,7 @@ import { DEFAULT_SYSTEM_PROMPTS, getSystemPrompt } from '../data/ai-prompts'
 import type { AgentConfig, FlowEdge } from '@loop-types'
 
 export function useProject() {
-  const { currentProject, setCurrentProject, agents, edges, acceptanceCriteria } = useStore()
+  const { currentProject, setCurrentProject, agents, edges, acceptanceCriteria, designConversation } = useStore()
 
   const saveCurrentConfig = useCallback(async () => {
     if (!currentProject) return
@@ -13,6 +13,7 @@ export function useProject() {
         agents,
         edges,
         acceptanceCriteria,
+        designConversation,
         controlMode: useStore.getState().settings.controlMode,
         failThreshold: useStore.getState().settings.failThreshold,
         upgradeMode: useStore.getState().settings.upgradeMode
@@ -20,7 +21,7 @@ export function useProject() {
     } catch (err) {
       console.error('保存项目配置失败:', err)
     }
-  }, [currentProject, agents, edges, acceptanceCriteria])
+  }, [currentProject, agents, edges, acceptanceCriteria, designConversation])
 
   const addDefaultLoop = useCallback(() => {
     const { settings } = useStore.getState()

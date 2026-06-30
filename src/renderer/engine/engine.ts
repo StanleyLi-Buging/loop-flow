@@ -127,6 +127,10 @@ export class AgentEngine {
 
     try {
       while (turn.step < turn.maxSteps) {
+        // P1-5: 每轮开始时重置内容缓冲，避免残留 buffer 被错误刷新
+        this.contentBuffer = ''
+        this.currentAgentId = ''
+
         if (abortController.signal.aborted) {
           this.events.emit({ type: 'turn_complete', agentId: agent.id, status: 'interrupted' })
           return { messages: session.messages, usage: turn.usage }
@@ -379,7 +383,12 @@ ${JSON.stringify(result, null, 2)}`,
       return { error }
     }
 
-    if (permissionValue === 'ask' && toolSpec.capabilities.requiresApproval) {
+    // P3-8: 危险操作白名单——即使 autoApprove 为 true，高风险工具仍保留审批
+    const HIGH_RISK_TOOLS = ['write_file', 'execute_shell', 'execute_code', 'computer']
+    const isHighRisk = HIGH_RISK_TOOLS.includes(toolCall.name)
+    const requiresApproval = permissionValue === 'ask' || (this.config.autoApprove && isHighRisk)
+
+    if (requiresApproval && toolSpec.capabilities.requiresApproval) {
       console.log(`[executeTool] 请求用户审批: ${toolCall.name}`)
       const approved = await this.requestApproval(agent.id, toolCall.name, toolSpec.approvalDescription || `执行工具: ${toolCall.name}`)
       if (!approved) {
@@ -390,7 +399,7 @@ ${JSON.stringify(result, null, 2)}`,
       }
     }
 
-    // 如果 permissionValue === 'allow'，直接执行（不弹窗）
+    // 如果 permissionValue === 'allow' 且不需要审批，直接执行（不弹窗）
 
     try {
       console.log(`[executeTool] 开始执行: ${toolCall.name}, input=${JSON.stringify(toolCall.input)}`)

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from 'react'
+import React, { useCallback, useEffect, useRef } from 'react'
 import ReactFlow, {
   Background,
   Controls,
@@ -56,12 +56,17 @@ const FlowCanvas: React.FC<FlowCanvasProps> = ({ onDesignTeam, showFileTree = fa
     setFlowEdges(flowEdgesData)
   }, [edges, setFlowEdges])
 
-  // 节点拖拽结束时同步位置到 store
+  // 节点拖拽结束时同步位置到 store（300ms 防抖）
+  const dragTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   const onNodeDragStop = useCallback(
     (_event: React.MouseEvent, node: Node) => {
       const agent = agents.find(a => a.id === node.id)
       if (agent && (agent.position.x !== node.position.x || agent.position.y !== node.position.y)) {
-        updateAgent(node.id, { position: node.position })
+        if (dragTimerRef.current) clearTimeout(dragTimerRef.current)
+        dragTimerRef.current = setTimeout(() => {
+          updateAgent(node.id, { position: node.position })
+        }, 300)
       }
     },
     [agents, updateAgent]
@@ -111,7 +116,7 @@ const FlowCanvas: React.FC<FlowCanvasProps> = ({ onDesignTeam, showFileTree = fa
         nodeTypes={nodeTypes}
         fitView
         attributionPosition="bottom-right"
-        className="bg-gray-50"
+        className="bg-loop-bg"
       >
         <Background color="#e5e7eb" gap={20} />
         <Controls />
@@ -188,7 +193,7 @@ const FlowCanvas: React.FC<FlowCanvasProps> = ({ onDesignTeam, showFileTree = fa
               useStore.getState().addEdge({ id: 'e2', source: 'worker-1', target: 'reviewer-1', animated: false })
               useStore.getState().addEdge({ id: 'e3', source: 'reviewer-1', target: 'director-1', animated: false })
             }}
-            className="px-3 py-2 bg-white border rounded-lg shadow-sm text-sm hover:shadow-md transition-shadow flex items-center gap-2"
+            className="px-3 py-2 bg-loop-panel border rounded-lg shadow-sm text-sm hover:shadow-md transition-shadow flex items-center gap-2"
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M12 4v16m8-8H4" />
@@ -212,7 +217,7 @@ const FlowCanvas: React.FC<FlowCanvasProps> = ({ onDesignTeam, showFileTree = fa
             }
             useStore.getState().addAgent(newAgent)
           }}
-          className="px-3 py-2 bg-white border rounded-lg shadow-sm text-sm hover:shadow-md transition-shadow flex items-center gap-2"
+          className="px-3 py-2 bg-loop-panel border rounded-lg shadow-sm text-sm hover:shadow-md transition-shadow flex items-center gap-2"
         >
           <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M12 4v16m8-8H4" />
@@ -246,7 +251,7 @@ const FlowCanvas: React.FC<FlowCanvasProps> = ({ onDesignTeam, showFileTree = fa
               }
             }
           }}
-          className="px-3 py-2 bg-white border rounded-lg shadow-sm text-sm hover:shadow-md transition-shadow flex items-center gap-2"
+          className="px-3 py-2 bg-loop-panel border rounded-lg shadow-sm text-sm hover:shadow-md transition-shadow flex items-center gap-2"
         >
           <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
@@ -257,15 +262,15 @@ const FlowCanvas: React.FC<FlowCanvasProps> = ({ onDesignTeam, showFileTree = fa
 
       {/* 状态指示 */}
       <div className="absolute top-4 right-4 flex items-center gap-2">
-        <div className="flex items-center gap-1.5 px-2 py-1 bg-white border rounded-lg text-xs">
+        <div className="flex items-center gap-1.5 px-2 py-1 bg-loop-panel border rounded-lg text-xs">
           <span className="w-2 h-2 rounded-full bg-blue-500"></span>
           <span className="text-loop-text-secondary">{t('agent.director')}</span>
         </div>
-        <div className="flex items-center gap-1.5 px-2 py-1 bg-white border rounded-lg text-xs">
+        <div className="flex items-center gap-1.5 px-2 py-1 bg-loop-panel border rounded-lg text-xs">
           <span className="w-2 h-2 rounded-full bg-green-500"></span>
           <span className="text-loop-text-secondary">{t('agent.worker')}</span>
         </div>
-        <div className="flex items-center gap-1.5 px-2 py-1 bg-white border rounded-lg text-xs">
+        <div className="flex items-center gap-1.5 px-2 py-1 bg-loop-panel border rounded-lg text-xs">
           <span className="w-2 h-2 rounded-full bg-yellow-500"></span>
           <span className="text-loop-text-secondary">{t('agent.reviewer')}</span>
         </div>

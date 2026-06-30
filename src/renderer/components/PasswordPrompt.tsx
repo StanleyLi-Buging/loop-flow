@@ -34,7 +34,7 @@ const PasswordPrompt: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-sm p-6">
+      <div className="bg-loop-panel rounded-xl shadow-xl w-full max-w-sm p-6">
         <div className="text-center mb-4">
           <svg className="w-10 h-10 mx-auto mb-2 text-loop-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
             <path d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-3 0h15m-15 0v3.75a4.5 4.5 0 0011.25 0v-3.75m-3.75-3.75h7.5" />
@@ -56,7 +56,7 @@ const PasswordPrompt: React.FC = () => {
           <div className="flex gap-3">
             <button
               onClick={handleCancel}
-              className="flex-1 py-2 border rounded-lg text-sm hover:bg-gray-50"
+              className="flex-1 py-2 border rounded-lg text-sm hover:bg-loop-bg"
             >
               取消
             </button>

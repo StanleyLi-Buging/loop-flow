@@ -9,8 +9,14 @@ const DatabasePanel: React.FC = () => {
     skills, skillGroups, referenceCases, currentProject,
     addSkill, updateSkill, removeSkill,
     addSkillGroup, removeSkillGroup,
-    addReferenceCase, removeReferenceCase
+    addReferenceCase, removeReferenceCase,
+    projects
   } = useStore()
+
+  const [activeTab, setActiveTab] = useState<'skills' | 'cases'>('skills')
+  const [showImportDialog, setShowImportDialog] = useState(false)
+  const [editingSkill, setEditingSkill] = useState<Skill | null>(null)
+  const [isImporting, setIsImporting] = useState(false)
 
   // 导入单个文件
   const handleImportFile = async (filePath: string) => {
@@ -28,7 +34,7 @@ const DatabasePanel: React.FC = () => {
           ])
           summary = response.content
         } catch (err) {
-          alert(t('database.generateSummaryFailed') + (err as Error).message)
+          alert(t('database.generateSummaryFailed') + ' ' + (err as Error).message)
           return
         }
       }
@@ -60,7 +66,7 @@ const DatabasePanel: React.FC = () => {
       try {
         fileEntries = await window.electronAPI.listDirectory(dirPath)
       } catch (err) {
-        alert(t('database.readDirFailed') + (err as Error).message)
+        alert(t('database.readDirFailed') + ' ' + (err as Error).message)
         return
       }
       if (providerId) {
@@ -71,7 +77,7 @@ const DatabasePanel: React.FC = () => {
           ])
           summary = response.content
         } catch (err) {
-          alert(t('database.generateSummaryFailed') + (err as Error).message)
+          alert(t('database.generateSummaryFailed') + ' ' + (err as Error).message)
           return
         }
       }
@@ -92,15 +98,7 @@ const DatabasePanel: React.FC = () => {
       setIsImporting(false)
     }
   }
-  
-  const [activeTab, setActiveTab] = useState<'skills' | 'cases'>('skills')
-  const [showImportDialog, setShowImportDialog] = useState(false)
-  const [editingSkill, setEditingSkill] = useState<Skill | null>(null)
-  const [isImporting, setIsImporting] = useState(false)
-  
-  // 所有项目列表（用于编辑时选择）
-  const { projects } = useStore()
-  
+
   // 按分组组织 Skills
   const groupedSkills = skillGroups.map(group => ({
     ...group,
@@ -144,7 +142,7 @@ const DatabasePanel: React.FC = () => {
       }
       addSkill(newSkill)
     } catch (err) {
-      alert(t('database.importFailed') + (err as Error).message)
+      alert(t('database.importFailed') + ' ' + (err as Error).message)
     }
     setShowImportDialog(false)
   }
@@ -180,7 +178,7 @@ const DatabasePanel: React.FC = () => {
 
       alert(t('database.importSuccess'))
     } catch (err) {
-      alert(t('database.importFailed') + (err as Error).message)
+      alert(t('database.importFailed') + ' ' + (err as Error).message)
     }
     setShowImportDialog(false)
   }
@@ -237,7 +235,7 @@ const DatabasePanel: React.FC = () => {
             </button>
             <button
               onClick={handleAddGroup}
-              className="flex items-center justify-center p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 text-loop-text-secondary"
+              className="flex items-center justify-center p-1.5 rounded-lg border border-loop-border hover:bg-loop-bg text-loop-text-secondary"
               title={t("database.newGroup")}
             >
               <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -298,11 +296,11 @@ const DatabasePanel: React.FC = () => {
             {/* 分组 Skills */}
             {groupedSkills.map(group => (
               <div key={group.id} className="border rounded-lg overflow-hidden">
-                <div className="flex items-center justify-between px-3 py-2 bg-gray-50 border-b">
+                <div className="flex items-center justify-between px-3 py-2 bg-loop-bg border-b">
                   <span className="text-xs font-medium text-loop-text">{group.name}</span>
                   <button
                     onClick={() => removeSkillGroup(group.id)}
-                    className="p-1 hover:bg-gray-200 rounded text-loop-text-secondary"
+                    className="p-1 hover:bg-loop-hover-bg rounded text-loop-text-secondary"
                   >
                     <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <path d="M6 18L18 6M6 6l12 12" />
@@ -325,7 +323,7 @@ const DatabasePanel: React.FC = () => {
             {/* {t('database.ungrouped')} Skills */}
             {ungroupedSkills.length > 0 && (
               <div className="border rounded-lg overflow-hidden">
-                <div className="px-3 py-2 bg-gray-50 border-b">
+                <div className="px-3 py-2 bg-loop-bg border-b">
                   <span className="text-xs font-medium text-loop-text-secondary">{t('database.ungrouped')}</span>
                 </div>
                 <div className="divide-y">
@@ -378,19 +376,19 @@ const DatabasePanel: React.FC = () => {
       {/* {t('database.import')}对话框 */}
       {showImportDialog && (
         <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-4 w-80 shadow-lg">
+          <div className="bg-loop-panel rounded-lg p-4 w-80 shadow-lg">
             <h3 className="text-sm font-medium text-loop-text mb-3">{t('database.import')} Skill</h3>
             <div className="space-y-2">
               <button
                 onClick={handleImportSkill}
-                className="w-full px-3 py-2 rounded-lg border hover:bg-gray-50 text-sm text-left"
+                className="w-full px-3 py-2 rounded-lg border hover:bg-loop-bg text-sm text-left"
               >
                 <span className="font-medium">从文件{t('database.import')}</span>
                 <p className="text-xs text-loop-text-secondary">{t('database.selectSkillFile')}</p>
               </button>
               <button
                 onClick={handleImportFolder}
-                className="w-full px-3 py-2 rounded-lg border hover:bg-gray-50 text-sm text-left"
+                className="w-full px-3 py-2 rounded-lg border hover:bg-loop-bg text-sm text-left"
               >
                 <span className="font-medium">从文件夹{t('database.import')}</span>
                 <p className="text-xs text-loop-text-secondary">{t('database.selectSkillFileWithRef')}</p>
@@ -399,7 +397,7 @@ const DatabasePanel: React.FC = () => {
             <div className="mt-3 flex justify-end">
               <button
                 onClick={() => setShowImportDialog(false)}
-                className="px-3 py-1.5 rounded-lg text-xs text-loop-text-secondary hover:bg-gray-100"
+                className="px-3 py-1.5 rounded-lg text-xs text-loop-text-secondary hover:bg-loop-bg"
               >
                 {t('common.cancel')}
               </button>
@@ -411,7 +409,7 @@ const DatabasePanel: React.FC = () => {
       {/* 编辑 Skill 对话框 */}
       {editingSkill && (
         <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-4 w-96 shadow-lg max-h-[80vh] flex flex-col">
+          <div className="bg-loop-panel rounded-lg p-4 w-96 shadow-lg max-h-[80vh] flex flex-col">
             <h3 className="text-sm font-medium text-loop-text mb-3">{t('database.editSkill')}</h3>
             <div className="flex-1 overflow-y-auto space-y-3">
               <div>
@@ -440,7 +438,7 @@ const DatabasePanel: React.FC = () => {
                   ) : (
                     <>
                       {/* 全局选项 */}
-                      <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5">
+                      <label className="flex items-center gap-2 cursor-pointer hover:bg-loop-bg rounded px-1 py-0.5">
                         <input
                           type="checkbox"
                           checked={editingSkill.scope === 'global' || editingSkill.projectIds.length === 0}
@@ -452,7 +450,7 @@ const DatabasePanel: React.FC = () => {
                       <div className="border-t border-gray-100 my-1" />
                       {/* 项目列表 */}
                       {projects.map(proj => (
-                        <label key={proj.id} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5">
+                        <label key={proj.id} className="flex items-center gap-2 cursor-pointer hover:bg-loop-bg rounded px-1 py-0.5">
                           <input
                             type="checkbox"
                             checked={editingSkill.projectIds.includes(proj.id)}
@@ -496,7 +494,7 @@ const DatabasePanel: React.FC = () => {
             <div className="mt-3 flex justify-end gap-2">
               <button
                 onClick={() => setEditingSkill(null)}
-                className="px-3 py-1.5 rounded-lg text-xs text-loop-text-secondary hover:bg-gray-100"
+                className="px-3 py-1.5 rounded-lg text-xs text-loop-text-secondary hover:bg-loop-bg"
               >
                 {t('common.cancel')}
               </button>
@@ -527,7 +525,7 @@ interface SkillItemProps {
 const SkillItem: React.FC<SkillItemProps> = ({ skill, onEdit, onDelete }) => {
   const { t } = useI18n()
   return (
-    <div className="p-3 hover:bg-gray-50 transition-colors">
+    <div className="p-3 hover:bg-loop-bg transition-colors">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 flex-1 min-w-0">
           <svg className="w-4 h-4 text-purple-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -538,7 +536,7 @@ const SkillItem: React.FC<SkillItemProps> = ({ skill, onEdit, onDelete }) => {
               <span className="text-sm font-medium text-loop-text truncate">{skill.name}</span>
               <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium leading-none ${
                 skill.scope === 'global' 
-                  ? 'bg-gray-100 text-gray-600' 
+                  ? 'bg-loop-bg text-loop-text-secondary' 
                   : 'bg-blue-50 text-blue-600'
               }`}>
                 {skill.scope === 'global' ? t('database.global') : t('database.project')}
@@ -550,7 +548,7 @@ const SkillItem: React.FC<SkillItemProps> = ({ skill, onEdit, onDelete }) => {
         <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={onEdit}
-            className="p-1 hover:bg-gray-200 rounded text-loop-text-secondary"
+            className="p-1 hover:bg-loop-hover-bg rounded text-loop-text-secondary"
           >
             <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
@@ -558,7 +556,7 @@ const SkillItem: React.FC<SkillItemProps> = ({ skill, onEdit, onDelete }) => {
           </button>
           <button
             onClick={onDelete}
-            className="p-1 hover:bg-gray-200 rounded text-loop-text-secondary"
+            className="p-1 hover:bg-loop-hover-bg rounded text-loop-text-secondary"
           >
             <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M6 18L18 6M6 6l12 12" />
@@ -581,7 +579,7 @@ const CaseItem: React.FC<{ caseItem: ReferenceCase; parentSkill: Skill | undefin
   }, [caseItem.filePath])
 
   return (
-    <div className="border rounded-lg p-3 hover:bg-gray-50 transition-colors">
+    <div className="border rounded-lg p-3 hover:bg-loop-bg transition-colors">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <svg className="w-4 h-4 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -600,7 +598,7 @@ const CaseItem: React.FC<{ caseItem: ReferenceCase; parentSkill: Skill | undefin
         </div>
         <button
           onClick={onDelete}
-          className="p-1 hover:bg-gray-200 rounded text-loop-text-secondary"
+          className="p-1 hover:bg-loop-hover-bg rounded text-loop-text-secondary"
         >
           <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M6 18L18 6M6 6l12 12" />
@@ -612,7 +610,7 @@ const CaseItem: React.FC<{ caseItem: ReferenceCase; parentSkill: Skill | undefin
         <p className="text-[10px] text-red-400 mt-1">{t('database.originalLocationNotFound', { type: caseItem.type === 'directory' ? t('database.folder') : t('database.file') })}: {caseItem.filePath}</p>
       )}
       {caseItem.type === 'directory' && caseItem.fileEntries && caseItem.fileEntries.length > 0 && (
-        <div className="mt-2 text-[10px] text-loop-text-secondary bg-gray-50 rounded px-2 py-1">
+        <div className="mt-2 text-[10px] text-loop-text-secondary bg-loop-bg rounded px-2 py-1">
           <div className="font-medium mb-0.5">{t('database.containsFiles')}:</div>
           <div className="line-clamp-3">{caseItem.fileEntries.join(', ')}</div>
         </div>

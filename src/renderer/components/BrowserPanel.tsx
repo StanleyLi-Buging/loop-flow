@@ -46,7 +46,7 @@ const BrowserPanel: React.FC = () => {
   
   if (checkStatus === 'unchecked' || checkStatus === 'checking') {
     return (
-      <div className="h-full flex flex-col items-center justify-center text-neutral-400">
+      <div className="h-full flex flex-col items-center justify-center text-loop-text-secondary">
         <RefreshCw className="w-6 h-6 animate-spin mb-2" />
         <span className="text-sm">{t('browser.checking')}</span>
       </div>
@@ -55,7 +55,7 @@ const BrowserPanel: React.FC = () => {
   
   if (checkStatus === 'unavailable') {
     return (
-      <div className="h-full flex flex-col items-center justify-center text-neutral-400 p-4">
+      <div className="h-full flex flex-col items-center justify-center text-loop-text-secondary p-4">
         <MonitorX className="w-8 h-8 mb-3" />
         <span className="text-sm font-medium mb-1">{t('browser.unavailable')}</span>
         <span className="text-xs text-center mb-3">{t('browser.unavailableDesc')}</span>
@@ -72,48 +72,48 @@ const BrowserPanel: React.FC = () => {
   return (
     <div className="h-full flex flex-col">
       {/* URL 栏 */}
-      <div className="flex items-center gap-2 p-2 border-b border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800">
-        <Globe className="w-4 h-4 text-neutral-400 flex-shrink-0" />
+      <div className="flex items-center gap-2 p-2 border-b border-loop-border bg-loop-bg">
+        <Globe className="w-4 h-4 text-loop-text-secondary flex-shrink-0" />
         <div className="flex-1 min-w-0">
-          <span className="text-xs text-neutral-500 truncate block">
+          <span className="text-xs text-loop-text-secondary truncate block">
             {browserUrl || t('browser.notNavigated')}
           </span>
         </div>
         <button
           onClick={takeScreenshot}
           disabled={browserLoading}
-          className="p-1 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded transition-colors disabled:opacity-50"
+          className="p-1 hover:bg-loop-hover-bg rounded transition-colors disabled:opacity-50"
           title={t('browser.screenshot')}
         >
-          <Camera className="w-4 h-4 text-neutral-500" />
+          <Camera className="w-4 h-4 text-loop-text-secondary" />
         </button>
         <button
           onClick={checkAvailability}
-          className="p-1 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded transition-colors"
+          className="p-1 hover:bg-loop-hover-bg rounded transition-colors"
           title={t('browser.refresh')}
         >
-          <RefreshCw className="w-4 h-4 text-neutral-500" />
+          <RefreshCw className="w-4 h-4 text-loop-text-secondary" />
         </button>
       </div>
       
       {/* 截图区域 */}
       <div className="flex-1 overflow-auto p-2">
         {browserLoading ? (
-          <div className="h-full flex items-center justify-center text-neutral-400">
+          <div className="h-full flex items-center justify-center text-loop-text-secondary">
             <RefreshCw className="w-5 h-5 animate-spin" />
           </div>
         ) : browserScreenshot ? (
           <img
             src={`data:image/png;base64,${browserScreenshot}`}
             alt="浏览器截图"
-            className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700"
+            className="w-full rounded-lg border border-loop-border"
             style={{ objectFit: 'contain' }}
           />
         ) : (
-          <div className="h-full flex flex-col items-center justify-center text-neutral-400">
+          <div className="h-full flex flex-col items-center justify-center text-loop-text-secondary">
             <Camera className="w-8 h-8 mb-2" />
             <span className="text-xs">暂无截图</span>
-            <span className="text-xs text-neutral-500 mt-1">AI 使用 browser_screenshot 时会自动显示</span>
+            <span className="text-xs text-loop-text-secondary mt-1">AI 使用 browser_screenshot 时会自动显示</span>
           </div>
         )}
       </div>

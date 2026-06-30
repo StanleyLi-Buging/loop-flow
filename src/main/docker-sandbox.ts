@@ -36,7 +36,12 @@ export class DockerSandbox {
     }
     try {
       const result = await this.execCommand('docker --version')
-      this.dockerAvailable = result.exitCode === 0
+      if (result.exitCode !== 0) {
+        this.dockerAvailable = false
+        return false
+      }
+      const infoResult = await this.execCommand('docker info')
+      this.dockerAvailable = infoResult.exitCode === 0
       return this.dockerAvailable
     } catch {
       this.dockerAvailable = false

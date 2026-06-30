@@ -75,6 +75,7 @@ export interface LoopConfig {
   controlMode: ControlMode;
   failThreshold: number;
   upgradeMode: UpgradeMode;
+  designConversation?: AgentMessage[];
 }
 
 export interface AgentConfig {
@@ -280,7 +281,7 @@ export interface IPCAPI {
   saveSettings: (settings: AppSettings) => Promise<void>;
   verifyPassword: (password: string) => Promise<boolean>;
   setPassword: (password: string) => Promise<void>;
-  resetPassword: () => Promise<void>;
+  resetPassword: (confirmText: string) => Promise<void>;
   
   // AI API（通过主进程代理，避免 CORS）
   chatWithAI: (providerId: string, messages: { role: string; content: string }[]) => Promise<{ content: string; tokenCount: number }>;

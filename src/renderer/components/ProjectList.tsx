@@ -38,7 +38,7 @@ const ProjectList: React.FC<ProjectListProps> = ({ onNewProject }) => {
         edges: project.config.edges || [],
         acceptanceCriteria: project.config.acceptanceCriteria || [],
         messages: chatHistory,
-        designConversation: [],
+        designConversation: project.config.designConversation || [],
         pendingApproval: null,
         iteration: 0,
         failCount: 0,

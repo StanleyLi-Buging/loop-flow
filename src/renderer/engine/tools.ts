@@ -240,7 +240,7 @@ export function createToolRegistry(context: ToolContext): Map<string, ToolSpec> 
         return { error: '缺少 code 参数。args=' + JSON.stringify(args) }
       }
       // 使用浏览器可用的随机数生成，避免在渲染进程中使用 Node crypto 模块
-      const fileName = `code_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+      const fileName = `code_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`
       if (args.language === 'javascript') {
         const filePath = `tmp/${fileName}.js`
         await context.writeFile(filePath, args.code)

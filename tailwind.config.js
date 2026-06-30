@@ -1,4 +1,5 @@
 module.exports = {
+  darkMode: 'class',
   content: [
     "./index.html",
     "./src/renderer/**/*.{js,ts,jsx,tsx}",
@@ -7,14 +8,14 @@ module.exports = {
     extend: {
       colors: {
         loop: {
-          bg: '#f8f9fa',
-          sidebar: '#ffffff',
-          panel: '#ffffff',
-          border: '#e5e7eb',
+          bg: 'var(--loop-bg)',
+          sidebar: 'var(--loop-sidebar)',
+          panel: 'var(--loop-panel)',
+          border: 'var(--loop-border)',
           primary: '#2563eb',
           'primary-hover': '#1d4ed8',
-          text: '#1f2937',
-          'text-secondary': '#6b7280',
+          text: 'var(--loop-text)',
+          'text-secondary': 'var(--loop-text-secondary)',
           success: '#10b981',
           warning: '#f59e0b',
           danger: '#ef4444',

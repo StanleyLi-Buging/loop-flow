@@ -74,11 +74,19 @@ const OnboardingGuide: React.FC = () => {
   }
 
   const openWebBridgeDocs = () => {
-    window.electronAPI.browserNavigate('https://www.kimi.com/zh-cn/features/webbridge')
+    if (window.electronAPI.openExternal) {
+      window.electronAPI.openExternal('https://www.kimi.com/zh-cn/features/webbridge')
+    } else {
+      window.open('https://www.kimi.com/zh-cn/features/webbridge', '_blank')
+    }
   }
 
   const openDockerDownload = () => {
-    window.electronAPI.browserNavigate('https://www.docker.com/products/docker-desktop/')
+    if (window.electronAPI.openExternal) {
+      window.electronAPI.openExternal('https://www.docker.com/products/docker-desktop/')
+    } else {
+      window.open('https://www.docker.com/products/docker-desktop/', '_blank')
+    }
   }
 
   if (!showGuide || !status) return null
@@ -92,25 +100,25 @@ const OnboardingGuide: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl w-[560px] max-w-[90vw] max-h-[85vh] overflow-hidden flex flex-col">
+      <div className="bg-loop-panel rounded-xl shadow-2xl w-[560px] max-w-[90vw] max-h-[85vh] overflow-hidden flex flex-col">
         {/* 标题 */}
-        <div className="px-6 py-4 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
+        <div className="px-6 py-4 border-b border-loop-border flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-neutral-900 dark:text-white">{t('onboarding.title')}</h2>
-            <p className="text-xs text-neutral-500 mt-0.5">{t('onboarding.subtitle')}</p>
+            <p className="text-xs text-loop-text-secondary mt-0.5">{t('onboarding.subtitle')}</p>
           </div>
           <button
             onClick={handleDismiss}
-            className="p-1 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors"
+            className="p-1 hover:bg-loop-hover-bg rounded-lg transition-colors"
           >
-            <XCircle className="w-5 h-5 text-neutral-400" />
+            <XCircle className="w-5 h-5 text-loop-text-secondary" />
           </button>
         </div>
 
         {/* 内容 */}
         <div className="px-6 py-4 overflow-y-auto">
           {/* Docker 状态 */}
-          <div className="mb-4 p-4 rounded-lg bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700">
+          <div className="mb-4 p-4 rounded-lg bg-loop-bg border border-loop-border">
             <div className="flex items-start gap-3">
               <div className="mt-0.5">
                 {status.docker ? (
@@ -126,7 +134,7 @@ const OnboardingGuide: React.FC = () => {
                     {status.docker ? '已安装' : '未安装'}
                   </span>
                 </div>
-                <p className="text-xs text-neutral-500 mt-1">
+                <p className="text-xs text-loop-text-secondary mt-1">
                   {status.docker
                     ? 'Docker 已就绪。用于安全隔离 AI 代码执行环境。'
                     : '安装 Docker Desktop 后，AI 代码将在隔离容器中运行，更安全。'}
@@ -173,7 +181,7 @@ const OnboardingGuide: React.FC = () => {
           </div>
 
           {/* WebBridge 状态 */}
-          <div className="mb-4 p-4 rounded-lg bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700">
+          <div className="mb-4 p-4 rounded-lg bg-loop-bg border border-loop-border">
             <div className="flex items-start gap-3">
               <div className="mt-0.5">
                 {status.webbridge ? (
@@ -189,7 +197,7 @@ const OnboardingGuide: React.FC = () => {
                     {status.webbridge ? '已就绪' : '未安装'}
                   </span>
                 </div>
-                <p className="text-xs text-neutral-500 mt-1">
+                <p className="text-xs text-loop-text-secondary mt-1">
                   {status.webbridge
                     ? '浏览器自动化已就绪。AI 可以控制浏览器查阅文档、下载依赖。'
                     : '安装后，AI 可以控制浏览器自动查阅文档、搜索问题、下载依赖。'}
@@ -209,7 +217,7 @@ const OnboardingGuide: React.FC = () => {
           </div>
 
           {/* 说明 */}
-          <div className="text-xs text-neutral-400 bg-neutral-100 dark:bg-neutral-900/50 p-3 rounded-lg">
+          <div className="text-xs text-loop-text-secondary bg-loop-bg p-3 rounded-lg">
             <p className="flex items-center gap-1.5">
               <ChevronRight className="w-3 h-3" />
               以上组件均为可选安装，不安装不会影响软件基本功能
@@ -222,18 +230,18 @@ const OnboardingGuide: React.FC = () => {
         </div>
 
         {/* 底部按钮 */}
-        <div className="px-6 py-3 border-t border-neutral-200 dark:border-neutral-700 flex items-center justify-between bg-neutral-50 dark:bg-neutral-900/50">
+        <div className="px-6 py-3 border-t border-loop-border flex items-center justify-between bg-loop-bg">
           <button
             onClick={checkSystem}
             disabled={checking}
-            className="flex items-center gap-1.5 text-xs text-neutral-500 hover:text-neutral-700 transition-colors"
+            className="flex items-center gap-1.5 text-xs text-loop-text-secondary hover:text-loop-text transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
             重新检测
           </button>
           <button
             onClick={handleDismiss}
-            className="px-4 py-2 text-xs bg-neutral-200 dark:bg-neutral-700 hover:bg-neutral-300 dark:hover:bg-neutral-600 text-neutral-700 dark:text-neutral-200 rounded-lg transition-colors"
+            className="px-4 py-2 text-xs bg-loop-hover-bg hover:bg-loop-border text-loop-text rounded-lg transition-colors"
           >
             稍后再说
           </button>

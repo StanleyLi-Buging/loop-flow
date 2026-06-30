@@ -44,7 +44,7 @@ class LoopOrchestrator {
     }
 
     // 检查点恢复
-    const { restored, startFromPhase, checkpoint } = await this.checkAndRestoreCheckpoint()
+    const { restored, startFromPhase, checkpoint } = await this.checkAndRestoreCheckpoint(director.id)
     if (restored) {
       this.addLog('info', `从检查点恢复：${startFromPhase} 阶段，继续执行...`)
     }
@@ -112,33 +112,19 @@ class LoopOrchestrator {
   }
 
   /**
-   * 审批工具执行（用户点击允许/拒绝后调用）
-   */
-  approve(approved: boolean) {
-    if (this.pendingApproval) {
-      this.pendingApproval.resolve(approved)
-      this.pendingApproval = null
-      useStore.getState().setPermissionModal(false)
-    }
-  }
-
-  /**
    * 保存执行状态快照到 state.json
    */
   private async saveStateSnapshot(status: 'idle' | 'paused' | 'working') {
     const project = useStore.getState().currentProject
     if (!project) return
 
-    const state = useStore.getState()
     try {
       await window.electronAPI.saveProjectState(project.path, {
         status,
         currentAgentId: null,
-        iteration: state.iteration,
-        failCount: state.failCount,
-        previousPlan: this.previousPlan,
-        messages: state.messages,
-        logs: state.logs
+        iteration: useStore.getState().iteration,
+        failCount: useStore.getState().failCount,
+        previousPlan: this.previousPlan
       })
     } catch (err) {
       console.error('保存状态快照失败:', err)
@@ -190,10 +176,6 @@ class LoopOrchestrator {
     let iteration = useStore.getState().iteration || 0
     let failCount = useStore.getState().failCount || 0
     const maxIterations = 50
-    let restoredPhase = startFromPhase
-    let skipDirector = restored && (restoredPhase === 'director' || restoredPhase === 'worker' || restoredPhase === 'merge' || restoredPhase === 'reviewer')
-    let skipWorker = restored && (restoredPhase === 'worker' || restoredPhase === 'merge' || restoredPhase === 'reviewer')
-    let skipReviewer = restored && (restoredPhase === 'reviewer')
 
     // 尝试恢复之前的状态（如果暂停后重启）
     const snapshot = await this.loadStateSnapshot()
@@ -334,14 +316,20 @@ class LoopOrchestrator {
         )
         this.addLog('success', '团队确认完成')
 
-        // 检查讨论是否达成共识（如果没有，弹窗问用户）
+        // 检查讨论是否达成共识（如果没有，先让总监回答，再弹窗问用户）
         const hasConsensus = this.checkConsensus(teamDiscussion)
         if (!hasConsensus) {
-          this.addLog('warning', '团队讨论未达成共识，需要用户澄清')
+          this.addLog('warning', '团队讨论未达成共识，总监正在回答成员问题...')
+          
+          // P0-3: 先调用总监 QA，让总监回答成员问题
+          const directorAnswer = await this.runDirectorQA(director, cleanPlan, teamDiscussion)
+          teamDiscussion += `\n\n[总监回答]\n${directorAnswer}`
+          
+          this.addLog('warning', '总监已回答，但仍需用户最终决策')
           const userInput = await this.waitForUserClarification(
             '团队讨论需要澄清',
             teamDiscussion,
-            '团队成员对计划存在分歧，请提供您的意见或指示：',
+            '团队成员对计划存在分歧，总监已给出回答。请提供您的最终意见或指示：',
             director.id
           )
           if (userInput) {
@@ -951,7 +939,7 @@ ${userRequirement}
 ${originalPlan}
 
 ## 团队成员的快速确认意见
-${teamDiscussion.slice(0, 2000)}${teamDiscussion.length > 2000 ? '...' : ''}
+${this.truncateText(teamDiscussion, 2000)}
 
 ## 你的任务
 
@@ -1159,7 +1147,7 @@ ${changeAssessment}`
 ${this.getSkillsAndCasesInjection()}
 
 ## 团队讨论记录（包含总监对问题的回答）
-${teamDiscussion.slice(0, 2000)}${teamDiscussion.length > 2000 ? '\n\n...（已截断）' : ''}
+${this.truncateText(teamDiscussion, 2000)}
 
 ## 最终任务计划（经过团队讨论确认）
 ${finalPlan}
@@ -1218,7 +1206,11 @@ ${checklist || '（未设置验收标准）'}${workspaceHint}
       acceptanceCriteria: state.acceptanceCriteria,
       failCount,
       maxRounds: 50,
-      messages: state.messages,
+      // P2-1: 保存检查点前将 imageData 替换为占位符，避免 JSON 文件过大
+      messages: state.messages.slice(-100).map(msg => ({
+        ...msg,
+        imageData: msg.imageData ? `[IMAGE: 截图数据已省略，原大小 ${msg.imageData.length} bytes]` : undefined
+      })),
       isRunning: state.isRunning,
       lastPhase,
       workerOutputs,
@@ -1233,7 +1225,7 @@ ${checklist || '（未设置验收标准）'}${workspaceHint}
     }
   }
 
-  private async checkAndRestoreCheckpoint(): Promise<{ restored: boolean; startFromPhase: 'director' | 'worker' | 'reviewer' | 'merge' | null; checkpoint: Checkpoint | null }> {
+  private async checkAndRestoreCheckpoint(directorId: string): Promise<{ restored: boolean; startFromPhase: 'director' | 'worker' | 'reviewer' | 'merge' | null; checkpoint: Checkpoint | null }> {
     const state = useStore.getState()
     if (!state.currentProject) return { restored: false, startFromPhase: null, checkpoint: null }
 
@@ -1247,8 +1239,8 @@ ${checklist || '（未设置验收标准）'}${workspaceHint}
       return { restored: false, startFromPhase: null, checkpoint: null }
     }
 
-    // 检查是否已完成（上一轮是最终轮）
-    if (checkpoint.lastPhase === 'merge' && checkpoint.failCount === 0) {
+    // 检查是否已完成（Reviewer 验收是最后阶段，若 lastPhase 为 reviewer 说明所有阶段均已执行完毕）
+    if (checkpoint.lastPhase === 'reviewer') {
       // 上一轮已完成且没有失败，删除检查点
       await window.electronAPI.checkpointDelete(state.currentProject.path)
       return { restored: false, startFromPhase: null, checkpoint: null }
@@ -1263,7 +1255,7 @@ ${checklist || '（未设置验收标准）'}${workspaceHint}
       '检查点恢复',
       `${stateText}。\n保存时间：${new Date(checkpoint.timestamp).toLocaleString()}`,
       '是否从检查点恢复？',
-      'checkpoint-restore'
+      directorId
     )
 
     if (!shouldRestore) {
@@ -1275,6 +1267,8 @@ ${checklist || '（未设置验收标准）'}${workspaceHint}
     state.setDesignConversation(checkpoint.designConversation)
     state.setAcceptanceCriteria(checkpoint.acceptanceCriteria)
     state.setMessages(checkpoint.messages)
+    useStore.setState({ iteration: checkpoint.currentRound, failCount: checkpoint.failCount })
+    this.previousPlan = checkpoint.previousPlan || ''
 
     console.log(`[Checkpoint] 已恢复: ${checkpoint.lastPhase} 阶段, 迭代 ${checkpoint.currentRound}`)
     return { restored: true, startFromPhase: checkpoint.lastPhase, checkpoint }
@@ -1365,7 +1359,7 @@ ${checklist || '（未设置验收标准，请根据通用质量标准检查）'
 工作员已连续失败 ${failCount} 次。团队讨论记录如下。
 
 ## 团队讨论记录
-${teamDiscussion.slice(0, 1500)}${teamDiscussion.length > 1500 ? '...' : ''}
+${this.truncateText(teamDiscussion, 1500)}
 
 ## 工作员产出（部分）
 ${outputs}
@@ -1457,12 +1451,49 @@ ${casesText}
   // ===== 工具方法 =====
 
   private checkReviewPassed(reviewText: string): boolean {
+    // P1-6: 优先解析明确的验收标记（VERDICT: PASS/FAIL）
+    const verdictMatch = reviewText.match(/VERDICT:\s*(PASS|FAIL)/i)
+    if (verdictMatch) {
+      const verdict = verdictMatch[1].toUpperCase()
+      this.addLog('info', `验收结论（显式标记）: ${verdict}`)
+      return verdict === 'PASS'
+    }
+
     const passKeywords = ['验收通过', '通过', '合格', '验收成功', 'approved', 'pass', '合格']
     const failKeywords = ['不通过', '不合格', '失败', 'rejected', 'fail']
 
     const lowerText = reviewText.toLowerCase()
-    const hasPass = passKeywords.some(k => lowerText.includes(k.toLowerCase()))
-    const hasFail = failKeywords.some(k => lowerText.includes(k.toLowerCase()))
+    
+    const hasPass = passKeywords.some(k => {
+      const lowerK = k.toLowerCase()
+      // 英文关键词用单词边界匹配
+      if (/^[a-z]+$/.test(lowerK)) {
+        return new RegExp(`\\b${lowerK}\\b`, 'i').test(lowerText)
+      }
+      // 中文 "通过" 需要避免被 "不通过" 误触发：检查 "不通过" 是否同时存在
+      if (lowerK === '通过') {
+        // 统计 "通过" 出现次数 和 "不通过" 出现次数
+        const passCount = (lowerText.match(/通过/g) || []).length
+        const noPassCount = (lowerText.match(/不通过/g) || []).length
+        // 如果只有 "不通过" 出现，则不匹配
+        return passCount > noPassCount
+      }
+      return lowerText.includes(lowerK)
+    })
+    
+    const hasFail = failKeywords.some(k => {
+      const lowerK = k.toLowerCase()
+      if (/^[a-z]+$/.test(lowerK)) {
+        return new RegExp(`\\b${lowerK}\\b`, 'i').test(lowerText)
+      }
+      return lowerText.includes(lowerK)
+    })
+
+    // 如果完全没提到通过/不通过，默认视为不通过（保守策略）
+    if (!hasPass && !hasFail) {
+      this.addLog('warning', '验收结果未明确，默认视为不通过')
+      return false
+    }
 
     return hasPass && !hasFail
   }
@@ -1472,16 +1503,48 @@ ${casesText}
     const disagreeKeywords = ['不同意', '反对', '风险太大', '无法完成', '不可行', '严重', '致命缺陷', 'disagree', 'cannot', 'impossible', 'too risky', 'fatal']
 
     const lowerText = discussionText.toLowerCase()
-    const agreeCount = agreeKeywords.filter(k => lowerText.includes(k.toLowerCase())).length
-    const disagreeCount = disagreeKeywords.filter(k => lowerText.includes(k.toLowerCase())).length
+    const hasAgree = agreeKeywords.some(k => lowerText.includes(k.toLowerCase()))
+    const hasDisagree = disagreeKeywords.some(k => lowerText.includes(k.toLowerCase()))
 
     // 如果完全没有同意的迹象，或者有明确反对意见，认为未达成共识
-    if (agreeCount === 0) return false
-    if (disagreeCount > 0) return false
+    if (!hasAgree) return false
+    if (hasDisagree) return false
     return true
   }
 
-  private waitForUserApproval(
+  /**
+   * P1-1/P1-2: 内容摘要化辅助方法
+   * 将长文本截断到指定长度，保留语义完整性（尽量在句子边界截断）
+   */
+  private summarizeContent(content: string, maxLength: number = 200): string {
+    if (!content || content.length <= maxLength) return content
+    // 尝试在句子边界截断（句号、问号、感叹号、换行）
+    const truncateAt = content.slice(0, maxLength + 50)
+    const sentenceEnd = Math.max(
+      truncateAt.lastIndexOf('。'),
+      truncateAt.lastIndexOf('？'),
+      truncateAt.lastIndexOf('！'),
+      truncateAt.lastIndexOf('.'),
+      truncateAt.lastIndexOf('?'),
+      truncateAt.lastIndexOf('!'),
+      truncateAt.lastIndexOf('\n')
+    )
+    const cutPoint = sentenceEnd > maxLength * 0.5 ? sentenceEnd + 1 : maxLength
+    return content.slice(0, cutPoint) + '\n\n...（内容过长，点击展开查看完整内容）'
+  }
+
+  /**
+   * P2-4: 按自然段落截断文本，用于 Prompt 中避免切断标记
+   */
+  private truncateText(text: string, maxLength: number): string {
+    if (!text || text.length <= maxLength) return text
+    // 截断到最近的段落边界（换行），避免切断标记
+    const truncateAt = text.lastIndexOf('\n', maxLength)
+    const cutPoint = truncateAt > maxLength * 0.5 ? truncateAt : maxLength
+    return text.slice(0, cutPoint) + '\n\n...（已截断，原内容较长）'
+  }
+
+  private async waitForUserApproval(
     title: string,
     content: string,
     question: string,
@@ -1489,29 +1552,39 @@ ${casesText}
   ): Promise<boolean> {
     return new Promise((resolve) => {
       const state = useStore.getState()
+      // P1-1: 内容摘要化，避免弹窗塞入数千字文本
+      const summary = this.summarizeContent(content, 200)
       state.setPendingApproval({
         id: `approval-${Date.now()}`,
         title,
-        content,
+        content: summary,
+        fullContent: content,
         question,
         type: 'approval',
-        resolve: (value: boolean | string) => resolve(value as boolean)
+        resolve: (value: boolean | string) => {
+          // 正常完成时移除 abort 监听器，避免累积
+          if (abortHandler) {
+            this.abortController?.signal.removeEventListener('abort', abortHandler)
+          }
+          resolve(value as boolean)
+        }
       })
       // 自动打开右侧面板并选中总监，确保用户能看到审批面板
       state.setSelectedAgent(directorId)
       state.setRightPanelOpen(true)
 
       // 如果用户点击停止，自动拒绝当前审批
+      const abortHandler = () => {
+        resolve(false)
+        state.setPendingApproval(null)
+      }
       if (this.abortController) {
-        this.abortController.signal.addEventListener('abort', () => {
-          resolve(false)
-          state.setPendingApproval(null)
-        }, { once: true })
+        this.abortController.signal.addEventListener('abort', abortHandler, { once: true })
       }
     })
   }
 
-  private waitForUserClarification(
+  private async waitForUserClarification(
     title: string,
     content: string,
     question: string,
@@ -1519,13 +1592,20 @@ ${casesText}
   ): Promise<string> {
     return new Promise((resolve) => {
       const state = useStore.getState()
+      // P1-2: 内容摘要化，避免弹窗塞入完整计划文本
+      const summary = this.summarizeContent(content, 200)
       state.setPendingApproval({
         id: `clarify-${Date.now()}`,
         title,
-        content,
+        content: summary,
+        fullContent: content,
         question,
         type: 'clarification',
         resolve: (value: boolean | string) => {
+          // 正常完成时移除 abort 监听器，避免累积
+          if (abortHandler) {
+            this.abortController?.signal.removeEventListener('abort', abortHandler)
+          }
           resolve(typeof value === 'string' ? value : '')
         }
       })
@@ -1534,11 +1614,12 @@ ${casesText}
       state.setRightPanelOpen(true)
 
       // 如果用户点击停止，自动取消当前澄清
+      const abortHandler = () => {
+        resolve('')
+        state.setPendingApproval(null)
+      }
       if (this.abortController) {
-        this.abortController.signal.addEventListener('abort', () => {
-          resolve('')
-          state.setPendingApproval(null)
-        }, { once: true })
+        this.abortController.signal.addEventListener('abort', abortHandler, { once: true })
       }
     })
   }
@@ -1600,11 +1681,12 @@ ${casesText}
       this.eventUnsubscribers.push(
         engine.events.on('approval_request', (event: any) => {
           this.addLog('info', `[审批] ${event.agentId} 请求执行 ${event.toolName}`)
-          this.pendingApproval = { resolve: event.resolve }
+          // 将 resolve 回调存入 Store 的 pendingPermission，让 UI 可以直接调用
           useStore.getState().setPermissionModal(true, {
             type: event.toolName,
             description: event.description || `AI 请求执行 ${event.toolName}`,
-            operation: `${event.agentId} 请求执行 ${event.toolName}`
+            operation: `${event.agentId} 请求执行 ${event.toolName}`,
+            resolve: event.resolve
           })
         })
       )
@@ -1621,7 +1703,7 @@ ${casesText}
           this.addLog('error', event.error || '未知错误')
           // 在聊天面板添加明显的错误消息，确保用户能看到
           useStore.getState().addMessage({
-            id: `error-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${event.agentId}`,
+            id: `error-${Date.now()}-${crypto.randomUUID().slice(0, 5)}-${event.agentId}`,
             agentId: event.agentId,
             role: 'assistant',
             content: `【错误】API 调用失败: ${event.error || '未知错误'}`,

@@ -76,7 +76,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({ onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg p-6">
+      <div className="bg-loop-panel rounded-xl shadow-xl w-full max-w-lg p-6">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-lg font-semibold text-loop-text">{t('newProject.title')}</h2>
           <button onClick={onClose} className="text-loop-text-secondary hover:text-loop-text">
@@ -105,11 +105,11 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({ onClose }) => {
                 type="text"
                 value={folderPath || t('newProject.defaultDocDir')}
                 readOnly
-                className="flex-1 px-3 py-2 border rounded-lg text-sm bg-gray-50 text-loop-text-secondary"
+                className="flex-1 px-3 py-2 border rounded-lg text-sm bg-loop-bg text-loop-text-secondary"
               />
               <button 
                 onClick={handleSelectFolder}
-                className="px-3 py-2 border rounded-lg text-sm hover:bg-gray-50"
+                className="px-3 py-2 border rounded-lg text-sm hover:bg-loop-bg"
               >
                 {t('newProject.select')}
               </button>
@@ -135,7 +135,7 @@ const NewProjectModal: React.FC<NewProjectModalProps> = ({ onClose }) => {
           <div className="flex gap-3 pt-2">
             <button
               onClick={onClose}
-              className="flex-1 py-2.5 border rounded-lg text-sm font-medium hover:bg-gray-50"
+              className="flex-1 py-2.5 border rounded-lg text-sm font-medium hover:bg-loop-bg"
             >
               {t('newProject.cancel')}
             </button>

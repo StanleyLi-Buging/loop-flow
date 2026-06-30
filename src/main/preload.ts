@@ -53,8 +53,8 @@ const api: IPCAPI = {
     ipcRenderer.invoke('password:verify', password),
   setPassword: (password: string) => 
     ipcRenderer.invoke('password:set', password),
-  resetPassword: () => 
-    ipcRenderer.invoke('password:reset'),
+  resetPassword: (confirmText: string) => 
+    ipcRenderer.invoke('password:reset', confirmText),
   
   // AI API
   chatWithAI: (providerId: string, messages: any[]) => 

@@ -76,40 +76,62 @@ const FileTree: React.FC<FileTreeProps> = ({ projectPath, onFileSelect }) => {
     return root
   }
 
-  // 切换文件夹展开/折叠
-  const toggleExpand = async (node: FileNode) => {
-    if (!node.isDirectory) return
+  // 切换文件夹展开/折叠（不可变更新）
+  const toggleExpand = async (targetNode: FileNode) => {
+    if (!targetNode.isDirectory) return
 
-    if (!node.children || node.children.length === 0) {
-      // 加载子目录
-      try {
-        const entries = await window.electronAPI.listDirectory(node.path)
-        const excludeDirs = ['node_modules', 'dist', 'build', '.next', '.cache', 'coverage']
-        const excludeFiles = ['.DS_Store', 'Thumbs.db', 'desktop.ini']
-        const children: FileNode[] = []
+    // 递归查找并创建新的节点树
+    const updateNode = async (node: FileNode): Promise<FileNode> => {
+      if (node.path === targetNode.path) {
+        // 找到目标节点
+        let children = node.children
+        if (!children || children.length === 0) {
+          // 加载子目录
+          try {
+            const entries = await window.electronAPI.listDirectory(node.path)
+            const excludeDirs = ['node_modules', 'dist', 'build', '.next', '.cache', 'coverage']
+            const excludeFiles = ['.DS_Store', 'Thumbs.db', 'desktop.ini']
+            const newChildren: FileNode[] = []
 
-        for (const entry of entries) {
-          const isDir = entry.endsWith('/') || entry.endsWith('\\')
-          const cleanName = entry.replace(/[\\/]$/, '')
-          const name = cleanName.split(/[\\/]/).pop() || cleanName
-          if (excludeDirs.includes(name) || excludeFiles.includes(name)) continue
-          if (name.startsWith('.') && name !== '.loop') continue
+            for (const entry of entries) {
+              const isDir = entry.endsWith('/') || entry.endsWith('\\')
+              const cleanName = entry.replace(/[\\/]$/, '')
+              const name = cleanName.split(/[\\/]/).pop() || cleanName
+              if (excludeDirs.includes(name) || excludeFiles.includes(name)) continue
+              if (name.startsWith('.') && name !== '.loop') continue
 
-          children.push({
-            name,
-            path: entry,
-            isDirectory: isDir,
-            expanded: false
-          })
+              newChildren.push({
+                name,
+                path: entry,
+                isDirectory: isDir,
+                expanded: false
+              })
+            }
+            children = newChildren
+          } catch (err) {
+            console.error('加载子目录失败:', err)
+            children = node.children || []
+          }
         }
-        node.children = children
-      } catch (err) {
-        console.error('加载子目录失败:', err)
+        return {
+          ...node,
+          children,
+          expanded: !node.expanded
+        }
       }
+      // 递归处理子节点
+      if (node.children) {
+        const updatedChildren = await Promise.all(node.children.map(updateNode))
+        return {
+          ...node,
+          children: updatedChildren
+        }
+      }
+      return node
     }
 
-    node.expanded = !node.expanded
-    setRootNode(prev => prev ? { ...prev } : prev)
+    const newRoot = await updateNode(rootNode!)
+    setRootNode(newRoot)
   }
 
   // 点击文件
@@ -139,8 +161,8 @@ const FileTree: React.FC<FileTreeProps> = ({ projectPath, onFileSelect }) => {
     return (
       <div key={node.path}>
         <div
-          className={`flex items-center gap-1.5 py-1 px-2 cursor-pointer hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors ${
-            isSelected ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600' : 'text-neutral-700 dark:text-neutral-300'
+          className={`flex items-center gap-1.5 py-1 px-2 cursor-pointer hover:bg-loop-hover-bg transition-colors ${
+            isSelected ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600' : 'text-loop-text'
           }`}
           style={{ paddingLeft: `${indent}px` }}
           onClick={() => handleFileClick(node)}
@@ -148,9 +170,9 @@ const FileTree: React.FC<FileTreeProps> = ({ projectPath, onFileSelect }) => {
           {node.isDirectory ? (
             <>
               {node.expanded ? (
-                <ChevronDown className="w-3.5 h-3.5 text-neutral-400" />
+                <ChevronDown className="w-3.5 h-3.5 text-loop-text-secondary" />
               ) : (
-                <ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
+                <ChevronRight className="w-3.5 h-3.5 text-loop-text-secondary" />
               )}
               {node.expanded ? (
                 <FolderOpenIcon className="w-4 h-4 text-yellow-500" />
@@ -161,7 +183,7 @@ const FileTree: React.FC<FileTreeProps> = ({ projectPath, onFileSelect }) => {
           ) : (
             <>
               <span className="w-3.5" />
-              <FileIcon className="w-4 h-4 text-neutral-400" />
+              <FileIcon className="w-4 h-4 text-loop-text-secondary" />
             </>
           )}
           <span className="text-xs truncate">{node.name}</span>
@@ -178,7 +200,7 @@ const FileTree: React.FC<FileTreeProps> = ({ projectPath, onFileSelect }) => {
 
   if (loading) {
     return (
-      <div className="h-full flex items-center justify-center text-neutral-400">
+      <div className="h-full flex items-center justify-center text-loop-text-secondary">
         <span className="text-xs">{t('filetree.loading')}</span>
       </div>
     )
@@ -186,16 +208,16 @@ const FileTree: React.FC<FileTreeProps> = ({ projectPath, onFileSelect }) => {
 
   if (!rootNode) {
     return (
-      <div className="h-full flex items-center justify-center text-neutral-400 p-4">
+      <div className="h-full flex items-center justify-center text-loop-text-secondary p-4">
         <span className="text-xs text-center">{t('filetree.error')}</span>
       </div>
     )
   }
 
   return (
-    <div className="h-full flex flex-col bg-white dark:bg-neutral-900">
-      <div className="px-3 py-2 border-b border-neutral-200 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-800">
-        <span className="text-xs font-medium text-neutral-500">{t('filetree.title')}</span>
+    <div className="h-full flex flex-col bg-loop-panel">
+      <div className="px-3 py-2 border-b border-loop-border bg-loop-bg">
+        <span className="text-xs font-medium text-loop-text-secondary">{t('filetree.title')}</span>
       </div>
       <div className="flex-1 overflow-y-auto loop-scrollbar">
         {renderNode(rootNode)}

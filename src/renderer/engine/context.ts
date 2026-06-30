@@ -101,6 +101,9 @@ export function buildApiMessages(session: ContextSession): any[] {
   }
 
   for (const msg of session.messages) {
+    // 过滤 content 为空的 assistant 占位消息（避免 API 报错）
+    if (msg.role === 'assistant' && !msg.content && !msg.toolCalls?.length) continue
+    
     if (msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0) {
       // Assistant 消息包含工具调用（OpenAI 格式）
       apiMessages.push({
@@ -111,7 +114,7 @@ export function buildApiMessages(session: ContextSession): any[] {
           type: 'function',
           function: {
             name: tc.name,
-            arguments: JSON.stringify(tc.input)
+            arguments: typeof tc.input === 'string' ? tc.input : JSON.stringify(tc.input)
           }
         }))
       })

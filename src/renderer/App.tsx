@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useStore } from './store'
 import { useI18n } from './i18n'
 import Layout from './components/Layout'
@@ -16,6 +16,7 @@ import OnboardingGuide from './components/OnboardingGuide'
 import NewProjectModal from './components/NewProjectModal'
 import FirstSetup from './components/FirstSetup'
 import AIDesignAssistant from './components/AIDesignAssistant'
+import { AcceptanceCriterion } from '@loop-types'
 import './index.css'
 
 function App() {
@@ -50,6 +51,12 @@ function App() {
       try {
         const savedSettings = await window.electronAPI.getSettings()
         useStore.getState().updateSettings(savedSettings)
+        
+        // 从 localStorage 读取主题偏好
+        const savedTheme = localStorage.getItem('loop-theme') as 'light' | 'dark' | 'system' | null
+        if (savedTheme && ['light', 'dark', 'system'].includes(savedTheme)) {
+          useStore.getState().setTheme(savedTheme)
+        }
         
         if (!savedSettings.hasPassword) {
           setShowFirstSetup(true)
@@ -91,6 +98,44 @@ function App() {
     
     init()
   }, [])
+  
+  // 主题管理：监听 theme 变化，动态添加/移除 dark 类
+  useEffect(() => {
+    const root = document.documentElement
+    
+    const applyTheme = () => {
+      if (theme === 'dark') {
+        root.classList.add('dark')
+      } else if (theme === 'light') {
+        root.classList.remove('dark')
+      } else if (theme === 'system') {
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (prefersDark) {
+          root.classList.add('dark')
+        } else {
+          root.classList.remove('dark')
+        }
+      }
+      // 保存到 localStorage
+      localStorage.setItem('loop-theme', theme)
+    }
+    
+    applyTheme()
+    
+    // system 模式下监听系统主题变化
+    if (theme === 'system') {
+      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+      const handler = (e: MediaQueryListEvent) => {
+        if (e.matches) {
+          root.classList.add('dark')
+        } else {
+          root.classList.remove('dark')
+        }
+      }
+      mediaQuery.addEventListener('change', handler)
+      return () => mediaQuery.removeEventListener('change', handler)
+    }
+  }, [theme])
   
   // 检测当前项目是否处于暂停状态
   useEffect(() => {
@@ -147,7 +192,9 @@ function App() {
     useStore.setState({ iteration: 0, failCount: 0 })
   }
   
-  // 自动保存数据库（每 3 秒检查一次）
+  // 自动保存数据库（脏检查 + 5秒间隔）
+  const lastSavedRef = useRef<string>('')
+
   useEffect(() => {
     const interval = setInterval(() => {
       const state = useStore.getState()
@@ -156,12 +203,20 @@ function App() {
         const { content, ...rest } = s as any
         return rest
       })
-      window.electronAPI.dbSave({
+      const payload = JSON.stringify({
         skills: skillsToSave,
         skillGroups: state.skillGroups,
         referenceCases: state.referenceCases
-      }).catch((err: any) => console.error('保存数据库失败:', err))
-    }, 3000)
+      })
+      if (payload !== lastSavedRef.current) {
+        lastSavedRef.current = payload
+        window.electronAPI.dbSave({
+          skills: skillsToSave,
+          skillGroups: state.skillGroups,
+          referenceCases: state.referenceCases
+        }).catch((err: any) => console.error('保存数据库失败:', err))
+      }
+    }, 5000)
     return () => clearInterval(interval)
   }, [])
   
@@ -209,14 +264,29 @@ function App() {
       {showAIDesign && currentProject && (
         <AIDesignAssistant
           onClose={() => setShowAIDesign(false)}
-          onApplyDesign={(agents, edges) => {
+          onApplyDesign={(agents, edges, acceptanceCriteria) => {
             useStore.setState({ agents, edges })
+            // 保存验收标准
+            if (acceptanceCriteria) {
+              const criteria: AcceptanceCriterion[] = acceptanceCriteria
+                .split('\n')
+                .map(s => s.trim())
+                .filter(s => s.length > 0)
+                .map((desc, i) => ({
+                  id: `ac-${i + 1}`,
+                  description: desc,
+                  checked: false
+                }))
+              useStore.getState().setAcceptanceCriteria(criteria)
+            }
             // 保存到项目配置
             if (currentProject) {
               window.electronAPI.saveProjectConfig(currentProject.path, {
                 ...currentProject.config,
                 agents,
-                edges
+                edges,
+                acceptanceCriteria: useStore.getState().acceptanceCriteria,
+                designConversation: useStore.getState().designConversation
               }).catch(console.error)
             }
           }}
@@ -226,7 +296,7 @@ function App() {
       {/* 暂停恢复提示 */}
       {showResumePrompt && pausedState && !isRunning && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-lg w-full mx-4">
-          <div className="bg-white border border-blue-200 rounded-xl shadow-lg p-4 flex items-start gap-3">
+          <div className="bg-loop-panel border border-blue-200 rounded-xl shadow-lg p-4 flex items-start gap-3">
             {/* 暂停图标 SVG */}
             <div className="shrink-0 mt-0.5">
               <svg className="w-5 h-5 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -288,12 +358,12 @@ function App() {
         <div className="flex h-full relative">
           {/* 文件树面板 */}
           {showFileTree && currentProject && (
-            <div className="w-56 border-r border-neutral-200 dark:border-neutral-700 flex flex-col shrink-0 bg-white dark:bg-neutral-900">
-              <div className="flex items-center justify-between px-3 py-1.5 border-b border-neutral-200 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-800">
-                <span className="text-xs font-medium text-neutral-500">文件</span>
+            <div className="w-56 border-r border-loop-border flex flex-col shrink-0 bg-loop-panel">
+              <div className="flex items-center justify-between px-3 py-1.5 border-b border-loop-border bg-loop-bg">
+                <span className="text-xs font-medium text-loop-text-secondary">文件</span>
                 <button
                   onClick={() => setShowFileTree(false)}
-                  className="p-0.5 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded text-neutral-400"
+                  className="p-0.5 hover:bg-loop-hover-bg rounded text-loop-text-secondary"
                   title="隐藏文件树"
                 >
                   <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -314,10 +384,10 @@ function App() {
           {!showFileTree && currentProject && (
             <button
               onClick={() => setShowFileTree(true)}
-              className="absolute left-0 top-1/2 -translate-y-1/2 z-20 p-1.5 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-r shadow-sm hover:bg-neutral-50 dark:hover:bg-neutral-700"
+              className="absolute left-0 top-1/2 -translate-y-1/2 z-20 p-1.5 bg-white dark:bg-neutral-800 border border-loop-border rounded-r shadow-sm hover:bg-neutral-50 dark:hover:bg-neutral-700"
               title="显示文件树"
             >
-              <svg className="w-4 h-4 text-neutral-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <svg className="w-4 h-4 text-loop-text-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M9 18l6-6-6-6" />
               </svg>
             </button>
@@ -332,7 +402,7 @@ function App() {
               ) : (
                 <div className="h-full flex items-center justify-center">
                   <div className="text-center">
-                    <svg className="w-16 h-16 mx-auto mb-4 text-gray-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <svg className="w-16 h-16 mx-auto mb-4 text-loop-text-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
                       <path d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
                     </svg>
                     <h2 className="text-lg font-medium text-loop-text mb-2">{t('app.welcome.title')}</h2>
@@ -350,14 +420,14 @@ function App() {
 
             {/* 编辑器面板（底部） */}
             {openFile && (
-              <div className={`h-64 border-t border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 transition-all duration-300 ${rightPanelOpen ? 'mr-[400px]' : ''}`}>
-                <div className="flex items-center justify-between px-3 py-1 border-b border-neutral-200 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-800">
-                  <span className="text-xs font-medium text-neutral-500 truncate">
+              <div className={`h-64 border-t border-loop-border bg-loop-panel transition-all duration-300 ${rightPanelOpen ? 'mr-[400px]' : ''}`}>
+                <div className="flex items-center justify-between px-3 py-1 border-b border-loop-border bg-loop-bg">
+                  <span className="text-xs font-medium text-loop-text-secondary truncate">
                     {openFile.path.split(/[\\/]/).pop()}
                   </span>
                   <button
                     onClick={() => setOpenFile(null)}
-                    className="p-0.5 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded text-neutral-400"
+                    className="p-0.5 hover:bg-loop-hover-bg rounded text-loop-text-secondary"
                   >
                     <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <path d="M6 18L18 6M6 6l12 12" />
@@ -377,18 +447,18 @@ function App() {
           
           {/* 右侧面板 */}
           {rightPanelOpen && selectedAgent && currentProject && (
-            <div className="fixed right-0 top-0 h-full w-[400px] border-l border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 flex flex-col z-10">
+            <div className="fixed right-0 top-0 h-full w-[400px] border-l border-loop-border bg-loop-panel flex flex-col z-10">
               {/* 标签页切换 */}
-              <div className="flex border-b border-neutral-200 dark:border-neutral-700">
+              <div className="flex border-b border-loop-border">
                 <button
                   onClick={() => setRightPanelTab('chat')}
-                  className={`flex-1 py-2 text-xs font-medium transition-colors ${rightPanelTab === 'chat' ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50 dark:bg-blue-900/20' : 'text-neutral-500 hover:text-neutral-700'}`}
+                  className={`flex-1 py-2 text-xs font-medium transition-colors ${rightPanelTab === 'chat' ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50 dark:bg-blue-900/20' : 'text-loop-text-secondary hover:text-neutral-700'}`}
                 >
                   对话
                 </button>
                 <button
                   onClick={() => setRightPanelTab('browser')}
-                  className={`flex-1 py-2 text-xs font-medium transition-colors ${rightPanelTab === 'browser' ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50 dark:bg-blue-900/20' : 'text-neutral-500 hover:text-neutral-700'}`}
+                  className={`flex-1 py-2 text-xs font-medium transition-colors ${rightPanelTab === 'browser' ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50 dark:bg-blue-900/20' : 'text-loop-text-secondary hover:text-neutral-700'}`}
                 >
                   浏览器
                 </button>

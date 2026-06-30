@@ -3,11 +3,41 @@
 @tailwind utilities;
 
 @layer base {
+  /* 亮色模式默认变量 */
+  :root {
+    --loop-bg: #f8f9fa;
+    --loop-sidebar: #ffffff;
+    --loop-panel: #ffffff;
+    --loop-border: #e5e7eb;
+    --loop-text: #1f2937;
+    --loop-text-secondary: #6b7280;
+    --loop-scrollbar-thumb: #d1d5db;
+    --loop-scrollbar-thumb-hover: #9ca3af;
+    --loop-hover-bg: #f3f4f6;
+    --loop-active-bg: #eff6ff;
+    --loop-input-bg: #ffffff;
+  }
+
+  /* 深色模式变量 */
+  .dark {
+    --loop-bg: #0f172a;
+    --loop-sidebar: #1e293b;
+    --loop-panel: #1e293b;
+    --loop-border: #334155;
+    --loop-text: #e2e8f0;
+    --loop-text-secondary: #94a3b8;
+    --loop-scrollbar-thumb: #475569;
+    --loop-scrollbar-thumb-hover: #64748b;
+    --loop-hover-bg: #334155;
+    --loop-active-bg: #1e3a5f;
+    --loop-input-bg: #0f172a;
+  }
+
   body {
     @apply bg-loop-bg text-loop-text antialiased;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
   }
-  
+
   * {
     @apply border-loop-border;
   }
@@ -18,63 +48,70 @@
     width: 6px;
     height: 6px;
   }
-  
+
   .loop-scrollbar::-webkit-scrollbar-track {
     @apply bg-transparent;
   }
-  
+
   .loop-scrollbar::-webkit-scrollbar-thumb {
-    @apply bg-gray-300 rounded-full;
+    @apply rounded-full;
+    background-color: var(--loop-scrollbar-thumb);
   }
-  
+
   .loop-scrollbar::-webkit-scrollbar-thumb:hover {
-    @apply bg-gray-400;
+    background-color: var(--loop-scrollbar-thumb-hover);
   }
-  
+
   .agent-node {
-    @apply rounded-xl border bg-white shadow-sm transition-all duration-300;
+    @apply rounded-xl border bg-loop-panel shadow-sm transition-all duration-300;
   }
-  
+
   .agent-node:hover {
     @apply shadow-md;
     z-index: 50;
   }
-  
+
   .react-flow__node {
     z-index: 10;
   }
-  
+
   .react-flow__node:hover {
     z-index: 50;
   }
-  
+
   .react-flow__edge {
     z-index: 1;
   }
-  
+
   .react-flow__edges {
     z-index: 1;
   }
-  
+
   .react-flow__nodes {
     z-index: 2;
   }
-  
+
   .agent-node.active {
     @apply ring-2 ring-loop-primary;
   }
-  
+
   .chat-panel {
-    @apply bg-white border-l flex flex-col;
+    @apply bg-loop-panel border-l flex flex-col;
   }
-  
+
   .sidebar-item {
-    @apply flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-loop-text-secondary 
-           hover:bg-gray-100 hover:text-loop-text cursor-pointer transition-colors;
+    @apply flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-loop-text-secondary
+           cursor-pointer transition-colors;
   }
-  
+
+  .sidebar-item:hover {
+    background-color: var(--loop-hover-bg);
+    @apply text-loop-text;
+  }
+
   .sidebar-item.active {
-    @apply bg-gray-100 text-loop-text font-medium;
+    @apply text-loop-text font-medium;
+    background-color: var(--loop-active-bg);
   }
 }
 

@@ -49,7 +49,7 @@ const AgentNode: React.FC<NodeProps<AgentConfig>> = ({ data, selected }) => {
         )
       default:
         return (
-          <svg className="w-5 h-5 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <svg className="w-5 h-5 text-loop-text-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
           </svg>
         )
@@ -114,10 +114,10 @@ const AgentNode: React.FC<NodeProps<AgentConfig>> = ({ data, selected }) => {
       
       {/* 操作菜单 */}
       {showMenu && !isRunning && (
-        <div className="absolute -top-7 right-0 flex gap-1 bg-white shadow-md rounded-lg border p-0.5 z-20">
+        <div className="absolute -top-7 right-0 flex gap-1 bg-loop-panel shadow-md rounded-lg border p-0.5 z-20">
           <button 
             onClick={(e) => { e.stopPropagation(); setIsEditing(true) }}
-            className="p-1 hover:bg-gray-100 rounded text-loop-text-secondary"
+            className="p-1 hover:bg-loop-bg rounded text-loop-text-secondary"
             title={t('agent.edit')}
           >
             <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -149,7 +149,7 @@ const AgentNode: React.FC<NodeProps<AgentConfig>> = ({ data, selected }) => {
         </div>
         <p className="text-xs text-loop-text-secondary line-clamp-2">{data.description || data.role}</p>
         {/* 显示当前使用的模型 */}
-        <p className="text-[10px] text-gray-400 mt-1 truncate relative z-10" title={currentProviderName}>
+        <p className="text-[10px] text-loop-text-secondary mt-1 truncate relative z-10" title={currentProviderName}>
           {currentProviderName}
         </p>
       </div>

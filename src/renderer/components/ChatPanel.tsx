@@ -38,11 +38,13 @@ const ChatPanel: React.FC = () => {
   }
   
   const [clarifyInput, setClarifyInput] = useState('')
+  const [isContentExpanded, setIsContentExpanded] = useState(false)
 
   const handleApprove = useCallback(() => {
     if (pendingApproval) {
       pendingApproval.resolve(true)
       setPendingApproval(null)
+      setIsContentExpanded(false)
     }
   }, [pendingApproval, setPendingApproval])
   
@@ -50,6 +52,7 @@ const ChatPanel: React.FC = () => {
     if (pendingApproval) {
       pendingApproval.resolve(false)
       setPendingApproval(null)
+      setIsContentExpanded(false)
     }
   }, [pendingApproval, setPendingApproval])
 
@@ -58,6 +61,7 @@ const ChatPanel: React.FC = () => {
       pendingApproval.resolve(clarifyInput)
       setClarifyInput('')
       setPendingApproval(null)
+      setIsContentExpanded(false)
     }
   }, [pendingApproval, clarifyInput, setPendingApproval])
 
@@ -66,6 +70,7 @@ const ChatPanel: React.FC = () => {
       pendingApproval.resolve('')
       setClarifyInput('')
       setPendingApproval(null)
+      setIsContentExpanded(false)
     }
   }, [pendingApproval, setPendingApproval])
   
@@ -161,11 +166,14 @@ const ChatPanel: React.FC = () => {
     setIsLoading(true)
     
     try {
-      // 3. 构建对话历史
-      const history = allMessages.map(m => ({
-        role: m.role,
-        content: m.content
-      }))
+      // 3. 构建对话历史，过滤掉 content 为空的 assistant 消息（避免 API 报错）
+      const history = allMessages
+        .filter(msg => msg.agentId === agent.id || msg.agentId === 'user')
+        .map(m => ({
+          role: m.role,
+          content: m.content
+        }))
+        .filter(m => !(m.role === 'assistant' && (!m.content || m.content.trim() === '')))
       
       // 4. 调用 AI
       const response = await window.electronAPI.chatWithAI(providerId, [
@@ -204,12 +212,12 @@ const ChatPanel: React.FC = () => {
   return (
     <div className="chat-panel w-[400px] h-full flex flex-col absolute right-0 top-0 shadow-lg z-10">
       {/* 面板头部 */}
-      <div className="flex items-center justify-between px-4 py-3 border-b bg-white">
+      <div className="flex items-center justify-between px-4 py-3 border-b bg-loop-panel">
         <div className="flex items-center gap-2">
           <div className={`w-2 h-2 rounded-full ${
             agent.role === 'director' ? 'bg-blue-500' :
             agent.role === 'worker' ? 'bg-green-500' :
-            agent.role === 'reviewer' ? 'bg-yellow-500' : 'bg-gray-500'
+            agent.role === 'reviewer' ? 'bg-yellow-500' : 'bg-loop-bg0'
           }`} />
           <div>
             <h3 className="font-medium text-sm text-loop-text">{agent.name}</h3>
@@ -219,7 +227,7 @@ const ChatPanel: React.FC = () => {
         <div className="flex items-center gap-1">
           <button 
             onClick={() => toggleRightPanel()}
-            className="p-1.5 hover:bg-gray-100 rounded-lg text-loop-text-secondary"
+            className="p-1.5 hover:bg-loop-hover-bg rounded-lg text-loop-text-secondary"
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M6 18L18 6M6 6l12 12" />
@@ -229,7 +237,7 @@ const ChatPanel: React.FC = () => {
       </div>
       
       {/* 角色信息 */}
-      <div className="px-4 py-2 bg-gray-50 border-b text-xs text-loop-text-secondary">
+      <div className="px-4 py-2 bg-loop-bg border-b text-xs text-loop-text-secondary">
         <p>{agent.description || t('agent.noDesc')}</p>
       </div>
       
@@ -263,6 +271,26 @@ const ChatPanel: React.FC = () => {
           {/* 内容区域 */}
           <div className="flex-1 overflow-y-auto p-4 text-sm text-loop-text min-h-0">
             <p className="whitespace-pre-wrap">{pendingApproval.content}</p>
+            {pendingApproval.fullContent && !isContentExpanded && (
+              <button
+                onClick={() => setIsContentExpanded(true)}
+                className="mt-2 text-xs text-blue-600 hover:text-blue-800 underline"
+              >
+                {t('approval.expand') || '展开查看完整内容'}
+              </button>
+            )}
+            {pendingApproval.fullContent && isContentExpanded && (
+              <>
+                <hr className="my-2 border-blue-200" />
+                <p className="whitespace-pre-wrap text-loop-text-secondary">{pendingApproval.fullContent}</p>
+                <button
+                  onClick={() => setIsContentExpanded(false)}
+                  className="mt-2 text-xs text-blue-600 hover:text-blue-800 underline"
+                >
+                  {t('approval.collapse') || '收起'}
+                </button>
+              </>
+            )}
           </div>
           
           {/* 问题和操作区 */}
@@ -274,7 +302,7 @@ const ChatPanel: React.FC = () => {
                   value={clarifyInput}
                   onChange={(e) => setClarifyInput(e.target.value)}
                   placeholder={t('clarification.placeholder') || '请输入您的意见...'}
-                  className="w-full h-20 px-3 py-2 text-sm border border-blue-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none"
+                  className="w-full h-20 px-3 py-2 text-sm border border-blue-300 rounded-lg bg-loop-input-bg focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none"
                 />
                 <div className="flex gap-2">
                   <button
@@ -289,7 +317,7 @@ const ChatPanel: React.FC = () => {
                   </button>
                   <button
                     onClick={handleCancelClarification}
-                    className="flex items-center justify-center gap-2 px-4 py-2 bg-gray-100 text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-200 transition-colors text-sm font-medium"
+                    className="flex items-center justify-center gap-2 px-4 py-2 bg-loop-bg text-loop-text-secondary border border-loop-border rounded-lg hover:bg-loop-hover-bg transition-colors text-sm font-medium"
                   >
                     {t('clarification.cancel') || '跳过'}
                   </button>
@@ -379,7 +407,7 @@ const ChatPanel: React.FC = () => {
                       </svg>
                     </button>
                     {isExpanded && (
-                      <div className="mt-2 p-2 bg-white/60 rounded text-xs whitespace-pre-wrap font-mono leading-relaxed">
+                      <div className="mt-2 p-2 bg-loop-bg rounded text-xs whitespace-pre-wrap font-mono leading-relaxed">
                         {msg.thinking || t('chat.noThinking')}
                       </div>
                     )}
@@ -420,13 +448,13 @@ const ChatPanel: React.FC = () => {
                         {tc.input && (
                           <div>
                             <div className="font-medium text-blue-800 mb-1">参数:</div>
-                            <pre className="p-2 bg-white/60 rounded font-mono leading-relaxed whitespace-pre-wrap">{tc.input}</pre>
+                            <pre className="p-2 bg-loop-bg rounded font-mono leading-relaxed whitespace-pre-wrap">{tc.input}</pre>
                           </div>
                         )}
                         {tc.result && (
                           <div>
                             <div className="font-medium text-blue-800 mb-1">结果:</div>
-                            <pre className="p-2 bg-white/60 rounded font-mono leading-relaxed whitespace-pre-wrap">{tc.result}</pre>
+                            <pre className="p-2 bg-loop-bg rounded font-mono leading-relaxed whitespace-pre-wrap">{tc.result}</pre>
                           </div>
                         )}
                         {tc.error && (
@@ -458,8 +486,8 @@ const ChatPanel: React.FC = () => {
                     : isCurrent
                       ? 'bg-blue-50 text-blue-900 border border-blue-200'
                       : isSystem
-                        ? 'bg-gray-100 text-loop-text'
-                        : 'bg-gray-50 text-gray-600 border border-gray-200'
+                        ? 'bg-loop-bg text-loop-text'
+                        : 'bg-loop-bg text-loop-text-secondary border border-loop-border'
                 }`}>
                   {/* 发送者名称（非当前 Agent 的消息显示） */}
                   {!isCurrent && msg.role !== 'user' && (
@@ -507,12 +535,12 @@ const ChatPanel: React.FC = () => {
         )}
         {isLoading && (
           <div className="flex justify-start">
-            <div className="bg-gray-100 rounded-lg px-3 py-2 text-sm flex items-center gap-2">
+            <div className="bg-loop-bg rounded-lg px-3 py-2 text-sm flex items-center gap-2">
               <svg className="w-4 h-4 animate-spin text-loop-text-secondary" viewBox="0 0 24 24" fill="none">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
               </svg>
-              <span className="text-loop-text-secondary">{t('chat.loading')}</span>
+              <span className="text-loop-text-secondary">{agent ? `${agent.name}正在思考...` : t('chat.loading')}</span>
             </div>
           </div>
         )}
@@ -521,7 +549,7 @@ const ChatPanel: React.FC = () => {
       
       {/* 输入框 */}
       {isDirector && (
-        <div className="p-3 border-t bg-white">
+        <div className="p-3 border-t bg-loop-panel">
           <div className="flex gap-2">
             <textarea
               value={inputValue}
@@ -551,7 +579,7 @@ const ChatPanel: React.FC = () => {
       )}
       
       {!isDirector && (
-        <div className="p-3 border-t bg-gray-50 text-center text-xs text-loop-text-secondary">
+        <div className="p-3 border-t bg-loop-bg text-center text-xs text-loop-text-secondary">
           此角色不可直接对话，可通过总监传达指令
         </div>
       )}

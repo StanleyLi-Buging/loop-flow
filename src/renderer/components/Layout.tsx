@@ -41,8 +41,8 @@ const Layout: React.FC<LayoutProps> = ({ children, sidebar, onSettings }) => {
         alert(t('layout.noAgents'))
         return
       }
-      // 用户自建团队（没有AI设计对话）且没有需求时，先确认需求
-      if (designConversation.length === 0 && acceptanceCriteria.length === 0) {
+      // 如果没有验收标准，先确认需求（无论是否通过AI设计助手创建团队）
+      if (acceptanceCriteria.length === 0) {
         const requirement = await waitForRequirement()
         if (!requirement || !requirement.trim()) {
           return
@@ -63,6 +63,7 @@ const Layout: React.FC<LayoutProps> = ({ children, sidebar, onSettings }) => {
                 description: requirement.trim(),
                 checked: false
               }],
+              designConversation: useStore.getState().designConversation,
               controlMode: settings.controlMode,
               failThreshold: settings.failThreshold,
               upgradeMode: settings.upgradeMode
@@ -100,7 +101,7 @@ const Layout: React.FC<LayoutProps> = ({ children, sidebar, onSettings }) => {
   return (
     <div className="h-full flex flex-col">
       {/* 顶部栏 */}
-      <header className="h-12 bg-white border-b flex items-center px-4 justify-between shrink-0">
+      <header className="h-12 bg-loop-panel border-b flex items-center px-4 justify-between shrink-0">
         <div className="flex items-center gap-3">
           <svg className="w-6 h-6 text-loop-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <circle cx="12" cy="12" r="3" />
@@ -133,7 +134,7 @@ const Layout: React.FC<LayoutProps> = ({ children, sidebar, onSettings }) => {
               {isRunning && (
                 <button
                   onClick={handlePauseToggle}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors bg-white border border-gray-200 hover:bg-gray-50"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors bg-loop-panel border border-loop-border hover:bg-loop-hover-bg"
                 >
                   {isPaused ? (
                     <>
@@ -162,7 +163,7 @@ const Layout: React.FC<LayoutProps> = ({ children, sidebar, onSettings }) => {
                   {t('layout.start')}
                 </button>
               )}
-              <span className="text-xs text-loop-text-secondary px-2 py-1 bg-gray-100 rounded">
+              <span className="text-xs text-loop-text-secondary px-2 py-1 bg-loop-bg rounded">
                 {isRunning ? (isPaused ? t('layout.paused') : t('layout.running')) : t('layout.ready')}
               </span>
             </>
@@ -172,11 +173,11 @@ const Layout: React.FC<LayoutProps> = ({ children, sidebar, onSettings }) => {
 
       <div className="flex flex-1 overflow-hidden">
         {/* 左侧边栏 */}
-        <aside className="w-64 bg-white border-r flex flex-col shrink-0">
+        <aside className="w-64 bg-loop-panel border-r flex flex-col shrink-0">
           {/* 导航区域 */}
           <div className="p-3 border-b">
             <div className="flex gap-2">
-              <button className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-gray-100 text-sm font-medium text-loop-text">
+              <button className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-loop-bg text-sm font-medium text-loop-text">
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M3.75 3v11.25A2.25 2.25 0 006 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m0 0h1.5m-1.5 0v11.25A2.25 2.25 0 0118 16.5h-2.25m-7.5 0h7.5m-7.5 0l-1 3m8.5-3l1 3m0 0l.5 1.5m-.5-1.5h-9.5m0 0l-.5 1.5" />
                 </svg>
@@ -191,7 +192,7 @@ const Layout: React.FC<LayoutProps> = ({ children, sidebar, onSettings }) => {
 
             {/* 数据库分区 */}
             <div className="border-t">
-              <div className="px-3 py-2 bg-gray-50 border-b">
+              <div className="px-3 py-2 bg-loop-bg border-b">
                 <span className="text-xs font-medium text-loop-text-secondary">{t('layout.database')}</span>
               </div>
               <div>
@@ -201,11 +202,11 @@ const Layout: React.FC<LayoutProps> = ({ children, sidebar, onSettings }) => {
           </div>
           
           {/* 左下角控制：只保留设置按钮 */}
-          <div className="p-3 border-t bg-gray-50 shrink-0">
+          <div className="p-3 border-t bg-loop-bg shrink-0">
             <div className="flex gap-2">
               <button
                 onClick={onSettings}
-                className="flex items-center justify-center p-2 rounded-lg hover:bg-gray-200 text-loop-text-secondary"
+                className="flex items-center justify-center p-2 rounded-lg hover:bg-loop-hover-bg text-loop-text-secondary"
                 title={t('layout.settings')}
               >
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

@@ -76,10 +76,10 @@ interface AppState {
   // UI
   selectedAgent: string | null
   rightPanelOpen: boolean
-  theme: 'light' | 'dark'
+  theme: 'light' | 'dark' | 'system'
   setSelectedAgent: (id: string | null) => void
   setRightPanelOpen: (open: boolean) => void
-  setTheme: (theme: 'light' | 'dark') => void
+  setTheme: (theme: 'light' | 'dark' | 'system') => void
   toggleRightPanel: () => void
   
   // 设置
@@ -102,7 +102,7 @@ interface AppState {
   
   // 权限弹窗
   showPermissionModal: boolean
-  pendingPermission: { type: string; description: string; operation: string } | null
+  pendingPermission: { type: string; description: string; operation: string; resolve?: (value: boolean) => void } | null
   setPermissionModal: (show: boolean, pending?: AppState['pendingPermission']) => void
   
   // 审批弹窗（右侧面板模式）
@@ -110,6 +110,7 @@ interface AppState {
     id: string
     title: string
     content: string
+    fullContent?: string
     question: string
     type: 'approval' | 'clarification'
     resolve: (value: boolean | string) => void
@@ -236,7 +237,7 @@ export const useStore = create<AppState>((set) => ({
       }
     }
     const newMessage: AgentMessage = {
-      id: `msg-${Date.now()}-${Math.random()}`,
+      id: `msg-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`,
       agentId,
       role: 'assistant',
       content,
@@ -261,7 +262,7 @@ export const useStore = create<AppState>((set) => ({
     }
     // 没有正在进行的思考消息，创建新的
     const newMessage: AgentMessage = {
-      id: `msg-thinking-${Date.now()}-${Math.random()}`,
+      id: `msg-thinking-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`,
       agentId,
       role: 'assistant',
       content: '（AI 正在思考...）',
@@ -273,7 +274,7 @@ export const useStore = create<AppState>((set) => ({
   // 新增：工具调用开始
   addToolCallMessage: (agentId: string, toolId: string, toolName: string) => set((state) => {
     const newMessage: AgentMessage = {
-      id: `msg-tool-${Date.now()}-${Math.random()}`,
+      id: `msg-tool-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`,
       agentId,
       role: 'assistant',
       content: '',
@@ -333,7 +334,7 @@ export const useStore = create<AppState>((set) => ({
   // UI
   selectedAgent: null,
   rightPanelOpen: false,
-  theme: 'light',
+  theme: 'system' as 'light' | 'dark' | 'system',
   setSelectedAgent: (id) => set({ selectedAgent: id }),
   setRightPanelOpen: (open) => set({ rightPanelOpen: open }),
   setTheme: (theme) => set({ theme }),

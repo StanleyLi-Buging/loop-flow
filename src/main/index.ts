@@ -26,43 +26,61 @@ async function ensureConfigDir() {
 
 // ===== 密码管理 =====
 function hashPassword(password: string): string {
-  return crypto.pbkdf2Sync(password, 'loop-salt', 100000, 64, 'sha256').toString('hex')
+  const salt = crypto.randomBytes(16).toString('hex')
+  const hash = crypto.pbkdf2Sync(password, salt, 100000, 64, 'sha512').toString('hex')
+  return `${salt}:${hash}`
 }
 
-function verifyPassword(password: string, hash: string): boolean {
-  return hashPassword(password) === hash
+function verifyPassword(password: string, storedHash: string): boolean {
+  const [salt, hash] = storedHash.split(':')
+  if (!salt || !hash) return false
+  const derived = crypto.pbkdf2Sync(password, salt, 100000, 64, 'sha512').toString('hex')
+  return derived === hash
 }
 
-/* 预留的加密函数 - 当前通过主进程密码验证后解密
-function encryptApiKey(apiKey: string, password: string): string {
-  const algorithm = 'aes-256-cbc'
-  const key = crypto.scryptSync(password, 'loop-key-salt', 32)
-  const iv = crypto.randomBytes(16)
-  const cipher = crypto.createCipheriv(algorithm, key, iv)
-  let encrypted = cipher.update(apiKey, 'utf8', 'hex')
-  encrypted += cipher.final('hex')
-  return iv.toString('hex') + ':' + encrypted
+// ===== 设置加密（AES-256-GCM）=====
+const ALGORITHM = 'aes-256-gcm'
+const KEY_LENGTH = 32
+const IV_LENGTH = 16
+
+function getKey(): Buffer {
+  return crypto.scryptSync('loop-flow-settings-key', 'loop-salt', KEY_LENGTH)
 }
 
-function decryptApiKey(encryptedKey: string, password: string): string {
-  const algorithm = 'aes-256-cbc'
-  const key = crypto.scryptSync(password, 'loop-key-salt', 32)
-  const parts = encryptedKey.split(':')
-  const iv = Buffer.from(parts[0], 'hex')
-  const encrypted = parts[1]
-  const decipher = crypto.createDecipheriv(algorithm, key, iv)
-  let decrypted = decipher.update(encrypted, 'hex', 'utf8')
-  decrypted += decipher.final('utf8')
-  return decrypted
+function encryptData(data: string): string {
+  const iv = crypto.randomBytes(IV_LENGTH)
+  const cipher = crypto.createCipheriv(ALGORITHM, getKey(), iv)
+  const encrypted = Buffer.concat([cipher.update(data, 'utf8'), cipher.final()])
+  const authTag = cipher.getAuthTag()
+  return `${iv.toString('base64')}:${authTag.toString('base64')}:${encrypted.toString('base64')}`
 }
-*/
+
+function decryptData(encryptedData: string): string {
+  const [ivBase64, authTagBase64, encryptedBase64] = encryptedData.split(':')
+  if (!ivBase64 || !authTagBase64 || !encryptedBase64) {
+    throw new Error('Invalid encrypted data format')
+  }
+  const iv = Buffer.from(ivBase64, 'base64')
+  const authTag = Buffer.from(authTagBase64, 'base64')
+  const encrypted = Buffer.from(encryptedBase64, 'base64')
+  const decipher = crypto.createDecipheriv(ALGORITHM, getKey(), iv)
+  decipher.setAuthTag(authTag)
+  const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()])
+  return decrypted.toString('utf8')
+}
 
 // ===== 设置管理 =====
 async function loadSettings() {
   await ensureConfigDir()
   try {
     const data = await fs.readFile(SETTINGS_FILE, 'utf-8')
-    return JSON.parse(data)
+    try {
+      const decrypted = decryptData(data)
+      return JSON.parse(decrypted)
+    } catch {
+      // 兼容旧版明文存储
+      return JSON.parse(data)
+    }
   } catch {
     return {
       passwordHash: null,
@@ -90,8 +108,8 @@ async function loadSettings() {
 
 async function saveSettings(settings: any) {
   await ensureConfigDir()
-  // 使用同步写入确保立即持久化到磁盘
-  fsSync.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2))
+  const encrypted = encryptData(JSON.stringify(settings))
+  await fs.writeFile(SETTINGS_FILE, encrypted)
 }
 
 // 将 recentProjects 保存到数据库（作为 settings.json 的备份）
@@ -346,6 +364,14 @@ async function deleteProject(projectPath: string) {
 
 // ===== AI 聊天 =====
 async function chatWithAI(providerId: string, messages: any[]) {
+  // 防御性过滤：移除 content 为空的 assistant 消息（避免 API 报错）
+  const validMessages = messages.filter((m: any) => {
+    if (m.role === 'assistant') {
+      return m.content && String(m.content).trim().length > 0
+    }
+    return true
+  })
+
   const settings = await loadSettings()
   const provider = settings.providers.find((p: any) => p.id === providerId)
   
@@ -358,7 +384,7 @@ async function chatWithAI(providerId: string, messages: any[]) {
   try {
     if (isAnthropic) {
       // Anthropic API 格式
-      const { messages: anthropicMessages, system } = convertOpenAIMessagesToAnthropic(messages)
+      const { messages: anthropicMessages, system } = convertOpenAIMessagesToAnthropic(validMessages)
       const body: any = {
         model: provider.model,
         max_tokens: 4096,
@@ -388,7 +414,7 @@ async function chatWithAI(providerId: string, messages: any[]) {
     // OpenAI 兼容格式
     const body: any = {
       model: provider.model,
-      messages,
+      messages: validMessages,
     }
     // 部分 reasoning 模型 temperature 限制
     const fixedTempModels = ['kimi-k2.5', 'kimi-for-coding']
@@ -594,7 +620,7 @@ async function executeCode(projectPath: string, command: string, cwd?: string) {
     
     const child = spawn(cmd, args, {
       cwd: workDir,
-      shell: true,
+      shell: false,
       timeout: 60000
     })
     
@@ -678,10 +704,21 @@ function registerIPCHandlers() {
   // 文件操作
   // 安全路径校验：确保路径在指定目录内
   function isPathInside(targetPath: string, parentPath: string): boolean {
-    const resolvedTarget = path.resolve(targetPath)
-    const resolvedParent = path.resolve(parentPath)
-    const parentWithSep = resolvedParent.endsWith(path.sep) ? resolvedParent : resolvedParent + path.sep
-    return resolvedTarget === resolvedParent || resolvedTarget.startsWith(parentWithSep)
+    try {
+      const resolvedTarget = fsSync.realpathSync(path.resolve(targetPath))
+      const resolvedParent = path.resolve(parentPath)
+      const parentWithSep = resolvedParent.endsWith(path.sep) ? resolvedParent : resolvedParent + path.sep
+      const isWin = process.platform === 'win32'
+      if (isWin) {
+        const resolvedTargetLower = resolvedTarget.toLowerCase()
+        const resolvedParentLower = resolvedParent.toLowerCase()
+        const parentWithSepLower = parentWithSep.toLowerCase()
+        return resolvedTargetLower === resolvedParentLower || resolvedTargetLower.startsWith(parentWithSepLower)
+      }
+      return resolvedTarget === resolvedParent || resolvedTarget.startsWith(parentWithSep)
+    } catch (e) {
+      return false
+    }
   }
 
   ipcMain.handle('file:read', async (_event, projectPath: string, relativePath: string) => {
@@ -833,7 +870,10 @@ function registerIPCHandlers() {
     await saveSettings(settings)
   })
   
-  ipcMain.handle('password:reset', async () => {
+  ipcMain.handle('password:reset', async (_event, confirmText: string) => {
+    if (confirmText !== 'RESET') {
+      throw new Error('需要输入 "RESET" 确认重置操作')
+    }
     const settings = await loadSettings()
     settings.passwordHash = null
     settings.hasPassword = false
@@ -910,7 +950,7 @@ function registerIPCHandlers() {
         if (depth > MAX_DEPTH) return
         const entries = await fs.readdir(dir, { withFileTypes: true })
         for (const entry of entries) {
-          const relativePath = prefix ? path.join(prefix, entry.name) : entry.name
+          const relativePath = prefix ? path.posix.join(prefix, entry.name) : entry.name
           if (entry.isDirectory()) {
             await collectFiles(path.join(dir, entry.name), relativePath, depth + 1)
           } else {
@@ -972,7 +1012,7 @@ function registerIPCHandlers() {
             const ext = path.extname(filePath)
             const base = path.basename(filePath, ext)
             const dir = path.dirname(filePath)
-            const renamedFile = dir === '.' ? `${base}_${workerId}${ext}` : path.join(dir, `${base}_${workerId}${ext}`)
+            const renamedFile = dir === '.' ? `${base}_${workerId}${ext}` : path.posix.join(dir, `${base}_${workerId}${ext}`)
             const destPath = path.join(projectPath, renamedFile)
             if (!isPathInside(destPath, projectPath)) {
               conflicts.push({ file: renamedFile, workers: [workerId] })
@@ -1010,6 +1050,14 @@ function registerIPCHandlers() {
   const activeStreams = new Map<string, AbortController>()
   
   ipcMain.on('ai:stream', async (event, requestId: string, providerId: string, messages: any[], tools?: any[], temperature?: number, maxTokens?: number) => {
+    // 防御性过滤：移除 content 为空的 assistant 消息（避免 API 报错）
+    const validMessages = messages.filter((m: any) => {
+      if (m.role === 'assistant') {
+        return m.content && String(m.content).trim().length > 0
+      }
+      return true
+    })
+
     // 如果之前有同名请求，先取消
     const oldController = activeStreams.get(requestId)
     if (oldController) {
@@ -1046,7 +1094,7 @@ function registerIPCHandlers() {
       
       if (isAnthropic) {
         // Anthropic API 格式
-        const { messages: anthropicMessages, system } = convertOpenAIMessagesToAnthropic(messages)
+        const { messages: anthropicMessages, system } = convertOpenAIMessagesToAnthropic(validMessages)
         body = {
           model: provider.model,
           max_tokens: maxTokens || 4096,
@@ -1063,7 +1111,7 @@ function registerIPCHandlers() {
         // OpenAI 兼容格式
         body = {
           model: provider.model,
-          messages,
+          messages: validMessages,
           stream: true
         }
         // 测试：恢复 kimi-code 的 tools 参数，看是否能调用工具

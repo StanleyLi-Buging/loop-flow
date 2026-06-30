@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { useStore } from '../store'
 import { useI18n } from '../i18n'
 
 interface CodeEditorProps {
@@ -14,6 +15,7 @@ interface CodeEditorProps {
  */
 const CodeEditor: React.FC<CodeEditorProps> = ({ filePath, content, readOnly = true, onContentChange }) => {
   const { t } = useI18n()
+  const { theme } = useStore()
   const [EditorComponent, setEditorComponent] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -89,7 +91,7 @@ const CodeEditor: React.FC<CodeEditorProps> = ({ filePath, content, readOnly = t
 
   if (loading) {
     return (
-      <div className="h-full flex items-center justify-center text-neutral-400">
+      <div className="h-full flex items-center justify-center text-loop-text-secondary">
         <span className="text-xs">{t('codeEditor.loading')}</span>
       </div>
     )
@@ -97,10 +99,10 @@ const CodeEditor: React.FC<CodeEditorProps> = ({ filePath, content, readOnly = t
 
   if (error) {
     return (
-      <div className="h-full flex flex-col items-center justify-center text-neutral-400 p-4">
+      <div className="h-full flex flex-col items-center justify-center text-loop-text-secondary p-4">
         <span className="text-xs text-red-500 mb-2">{error}</span>
-        <div className="w-full h-full border border-neutral-200 dark:border-neutral-700 rounded p-4 overflow-auto bg-white dark:bg-neutral-900">
-          <pre className="text-xs text-neutral-600 dark:text-neutral-300 whitespace-pre-wrap">{content}</pre>
+        <div className="w-full h-full border border-loop-border rounded p-4 overflow-auto bg-loop-panel">
+          <pre className="text-xs text-loop-text-secondary whitespace-pre-wrap">{content}</pre>
         </div>
       </div>
     )
@@ -108,22 +110,31 @@ const CodeEditor: React.FC<CodeEditorProps> = ({ filePath, content, readOnly = t
 
   if (!EditorComponent) {
     return (
-      <div className="h-full flex items-center justify-center text-neutral-400">
+      <div className="h-full flex items-center justify-center text-loop-text-secondary">
         <span className="text-xs">编辑器加载失败</span>
       </div>
     )
   }
 
+  // 根据主题映射 Monaco 编辑器主题
+  const getMonacoTheme = () => {
+    if (theme === 'light') return 'vs'
+    if (theme === 'dark') return 'vs-dark'
+    // system: 检查 html 是否有 dark class
+    if (document.documentElement.classList.contains('dark')) return 'vs-dark'
+    return 'vs'
+  }
+
   return (
-    <div className="h-full flex flex-col bg-white dark:bg-neutral-900">
+    <div className="h-full flex flex-col bg-loop-panel">
       {/* 文件标题栏 */}
-      <div className="flex items-center justify-between px-3 py-1.5 border-b border-neutral-200 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-800">
+      <div className="flex items-center justify-between px-3 py-1.5 border-b border-loop-border bg-loop-bg">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300 truncate">
+          <span className="text-xs font-medium text-loop-text truncate">
             {getFileName(filePath)}
           </span>
           {readOnly && (
-            <span className="text-[10px] text-neutral-400 bg-neutral-100 dark:bg-neutral-700 px-1.5 py-0.5 rounded">
+            <span className="text-[10px] text-loop-text-secondary bg-loop-bg px-1.5 py-0.5 rounded">
               只读
             </span>
           )}
@@ -134,7 +145,7 @@ const CodeEditor: React.FC<CodeEditorProps> = ({ filePath, content, readOnly = t
         <EditorComponent
           value={content}
           language={getLanguage(filePath)}
-          theme="vs-dark"
+          theme={getMonacoTheme()}
           options={{
             readOnly,
             minimap: { enabled: false },
@@ -145,7 +156,7 @@ const CodeEditor: React.FC<CodeEditorProps> = ({ filePath, content, readOnly = t
             automaticLayout: true,
           }}
           onChange={onContentChange}
-          loading={<span className="text-xs text-neutral-400">加载编辑器...</span>}
+          loading={<span className="text-xs text-loop-text-secondary">加载编辑器...</span>}
         />
       </div>
     </div>

@@ -5,7 +5,7 @@ import { AgentMessage, AgentConfig, FlowEdge } from '@loop-types'
 
 interface AIDesignAssistantProps {
   onClose: () => void
-  onApplyDesign: (agents: AgentConfig[], edges: FlowEdge[]) => void
+  onApplyDesign: (agents: AgentConfig[], edges: FlowEdge[], acceptanceCriteria?: string) => void
 }
 
 const AIDesignAssistant: React.FC<AIDesignAssistantProps> = ({ onClose, onApplyDesign }) => {
@@ -29,6 +29,7 @@ const AIDesignAssistant: React.FC<AIDesignAssistantProps> = ({ onClose, onApplyD
   const [designReady, setDesignReady] = useState(false)
   const [proposedAgents, setProposedAgents] = useState<AgentConfig[]>([])
   const [proposedEdges, setProposedEdges] = useState<FlowEdge[]>([])
+  const [proposedAcceptanceCriteria, setProposedAcceptanceCriteria] = useState<string>('')
   const messagesEndRef = useRef<HTMLDivElement>(null)
   
   const scrollToBottom = () => {
@@ -189,6 +190,13 @@ ${lang === 'en-US' ? '\\n## Language\\nPlease answer in English. All role names,
             
             setProposedAgents(agents)
             setProposedEdges(edges)
+            setProposedAcceptanceCriteria(
+              typeof design.acceptanceCriteria === 'string'
+                ? design.acceptanceCriteria
+                : Array.isArray(design.acceptanceCriteria)
+                  ? design.acceptanceCriteria.join('\n')
+                  : ''
+            )
             setDesignReady(true)
           }
         }
@@ -211,13 +219,13 @@ ${lang === 'en-US' ? '\\n## Language\\nPlease answer in English. All role names,
   const handleApply = () => {
     // 保存完整的设计对话，供 Loop 执行时参考
     setDesignConversation([...messages])
-    onApplyDesign(proposedAgents, proposedEdges)
+    onApplyDesign(proposedAgents, proposedEdges, proposedAcceptanceCriteria || undefined)
     onClose()
   }
   
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl h-[80vh] flex flex-col">
+      <div className="bg-loop-panel rounded-xl shadow-xl w-full max-w-2xl h-[80vh] flex flex-col">
         {/* 头部 */}
         <div className="flex items-center justify-between px-6 py-4 border-b">
           <div className="flex items-center gap-3">
@@ -240,7 +248,7 @@ ${lang === 'en-US' ? '\\n## Language\\nPlease answer in English. All role names,
               <div className={`max-w-[90%] rounded-lg px-3 py-2 text-sm ${
                 msg.role === 'user' 
                   ? 'bg-loop-primary text-white' 
-                  : 'bg-gray-100 text-loop-text'
+                  : 'bg-loop-bg text-loop-text'
               }`}>
                 <p className="whitespace-pre-wrap">{msg.content}</p>
               </div>
@@ -249,7 +257,7 @@ ${lang === 'en-US' ? '\\n## Language\\nPlease answer in English. All role names,
           
           {isLoading && (
             <div className="flex justify-start">
-              <div className="bg-gray-100 rounded-lg px-3 py-2 text-sm flex items-center gap-2">
+              <div className="bg-loop-bg rounded-lg px-3 py-2 text-sm flex items-center gap-2">
                 <svg className="w-4 h-4 animate-spin text-loop-text-secondary" viewBox="0 0 24 24" fill="none">
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />

@@ -17,7 +17,7 @@ const ManualTaskModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg p-6 max-h-[80vh] flex flex-col">
+      <div className="bg-loop-panel rounded-xl shadow-xl w-full max-w-lg p-6 max-h-[80vh] flex flex-col">
         <div className="text-center mb-4">
           <svg className="w-10 h-10 mx-auto mb-2 text-yellow-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
             <path d="M11.42 15.17L17.25 21A2.652 2.652 0 0021 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 11-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 004.32-2.218 4.502 4.502 0 00-4.32-2.218c-.58.048-1.193.024-1.743-.14M6.75 6.75l-2.495 3.03c-.317.384-.74.626-1.208.766M6.75 6.75l4.655-5.653a2.548 2.548 0 013.586 3.586l-6.837 5.63m-5.108.233c-.55.164-1.163.188-1.743.14a4.5 4.5 0 00-4.32 2.218 4.502 4.502 0 004.32 2.218c.58-.048 1.193-.024 1.743.14" />
@@ -30,7 +30,7 @@ const ManualTaskModal: React.FC = () => {
           {manualTasks.map((task) => (
             <div
               key={task.id}
-              className={`border rounded-lg p-4 transition-colors ${task.completed ? 'bg-green-50 border-green-200' : 'bg-gray-50'}`}
+              className={`border rounded-lg p-4 transition-colors ${task.completed ? 'bg-green-50 border-green-200' : 'bg-loop-bg'}`}
             >
               <div className="flex items-start gap-3">
                 <button
@@ -51,8 +51,8 @@ const ManualTaskModal: React.FC = () => {
                   <p className={`text-sm font-medium ${task.completed ? 'text-green-700 line-through' : 'text-loop-text'}`}>
                     {task.description}
                   </p>
-                  <div className="mt-2 p-2 bg-white rounded border text-xs text-gray-600">
-                    <p className="font-medium text-gray-500 mb-1">{t('manualTask.solution')}:</p>
+                  <div className="mt-2 p-2 bg-loop-panel rounded border text-xs text-loop-text-secondary">
+                    <p className="font-medium text-loop-text-secondary mb-1">{t('manualTask.solution')}:</p>
                     {task.solution}
                   </div>
                 </div>
@@ -67,7 +67,7 @@ const ManualTaskModal: React.FC = () => {
             className={`w-full py-2.5 rounded-lg text-sm font-medium transition-colors ${
               allCompleted
                 ? 'bg-green-500 text-white hover:bg-green-600'
-                : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                : 'bg-loop-hover-bg text-loop-text-secondary cursor-not-allowed'
             }`}
           >
             {allCompleted ? t('manualTask.completed') : t('manualTask.remaining', { count: manualTasks.filter(t => !t.completed).length })}

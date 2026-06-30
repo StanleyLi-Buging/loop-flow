@@ -9,7 +9,7 @@ interface SettingsPanelProps {
 }
 
 const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
-  const { settings, updateSettings } = useStore()
+  const { settings, updateSettings, theme, setTheme } = useStore()
   const { t } = useI18n()
   const [activeTab, setActiveTab] = useState<'api' | 'permissions' | 'loop' | 'security' | 'advanced'>('api')
   const [showApiKey, setShowApiKey] = useState<Record<string, boolean>>({})
@@ -141,14 +141,16 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
 
   const handleResetPassword = async () => {
     if (!confirm(t('settings.resetPasswordConfirm'))) return
-    await window.electronAPI.resetPassword()
+    const confirmText = prompt('请输入 "RESET" 以确认重置操作（这将清空所有已保存的 API Key）：')
+    if (confirmText !== 'RESET') return
+    await window.electronAPI.resetPassword('RESET')
     updateSettings({ hasPassword: false, providers: [] })
     alert(t('settings.resetPasswordSuccess'))
   }
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl h-[80vh] flex flex-col overflow-hidden">
+      <div className="bg-loop-panel rounded-xl shadow-xl w-full max-w-2xl h-[80vh] flex flex-col overflow-hidden">
         {/* 头部 */}
         <div className="flex items-center justify-between px-6 py-4 border-b">
           <div className="flex items-center gap-2">
@@ -172,41 +174,41 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
 
         <div className="flex flex-1 overflow-hidden">
           {/* 左侧标签 */}
-          <div className="w-48 border-r bg-gray-50 p-2 space-y-1">
+          <div className="w-48 border-r bg-loop-sidebar p-2 space-y-1">
             <button
               onClick={() => setActiveTab('api')}
-              className={`w-full text-left px-3 py-2 rounded-lg text-sm ${activeTab === 'api' ? 'bg-white shadow-sm font-medium text-loop-text' : 'text-loop-text-secondary hover:bg-white/50'}`}
+              className={`w-full text-left px-3 py-2 rounded-lg text-sm ${activeTab === 'api' ? 'bg-loop-panel shadow-sm font-medium text-loop-text' : 'text-loop-text-secondary hover:bg-loop-hover-bg'}`}
             >
               {t('settings.apiKeys')}
             </button>
             <button
               onClick={() => setActiveTab('permissions')}
-              className={`w-full text-left px-3 py-2 rounded-lg text-sm ${activeTab === 'permissions' ? 'bg-white shadow-sm font-medium text-loop-text' : 'text-loop-text-secondary hover:bg-white/50'}`}
+              className={`w-full text-left px-3 py-2 rounded-lg text-sm ${activeTab === 'permissions' ? 'bg-loop-panel shadow-sm font-medium text-loop-text' : 'text-loop-text-secondary hover:bg-loop-hover-bg'}`}
             >
               {t('settings.permissions')}
             </button>
             <button
               onClick={() => setActiveTab('loop')}
-              className={`w-full text-left px-3 py-2 rounded-lg text-sm ${activeTab === 'loop' ? 'bg-white shadow-sm font-medium text-loop-text' : 'text-loop-text-secondary hover:bg-white/50'}`}
+              className={`w-full text-left px-3 py-2 rounded-lg text-sm ${activeTab === 'loop' ? 'bg-loop-panel shadow-sm font-medium text-loop-text' : 'text-loop-text-secondary hover:bg-loop-hover-bg'}`}
             >
               {t('settings.loop')}
             </button>
             <button
               onClick={() => setActiveTab('security')}
-              className={`w-full text-left px-3 py-2 rounded-lg text-sm ${activeTab === 'security' ? 'bg-white shadow-sm font-medium text-loop-text' : 'text-loop-text-secondary hover:bg-white/50'}`}
+              className={`w-full text-left px-3 py-2 rounded-lg text-sm ${activeTab === 'security' ? 'bg-loop-panel shadow-sm font-medium text-loop-text' : 'text-loop-text-secondary hover:bg-loop-hover-bg'}`}
             >
               {t('settings.security')}
             </button>
             <button
               onClick={() => setActiveTab('advanced')}
-              className={`w-full text-left px-3 py-2 rounded-lg text-sm ${activeTab === 'advanced' ? 'bg-white shadow-sm font-medium text-loop-text' : 'text-loop-text-secondary hover:bg-white/50'}`}
+              className={`w-full text-left px-3 py-2 rounded-lg text-sm ${activeTab === 'advanced' ? 'bg-loop-panel shadow-sm font-medium text-loop-text' : 'text-loop-text-secondary hover:bg-loop-hover-bg'}`}
             >
               {t('settings.advanced')}
             </button>
           </div>
 
           {/* 右侧内容 */}
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="flex-1 overflow-y-auto p-6 bg-loop-bg">
             {activeTab === 'api' && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
@@ -232,13 +234,13 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                 {settings.providers.map((provider) => {
                   const models = getProviderModels(provider.provider)
                   return (
-                    <div key={provider.id} className="border rounded-lg p-4 space-y-3">
+                    <div key={provider.id} className="border rounded-lg p-4 space-y-3 bg-loop-panel">
                       <div className="flex items-center gap-2">
                         <input
                           type="text"
                           value={provider.name}
                           onChange={(e) => handleUpdateProvider(provider.id, { name: e.target.value })}
-                          className="flex-1 px-2 py-1 border rounded text-sm font-medium"
+                          className="flex-1 px-2 py-1 border rounded text-sm font-medium bg-loop-input-bg text-loop-text"
                           placeholder={t('common.name')}
                         />
                         <button
@@ -246,7 +248,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                           className={`text-xs px-2 py-1 rounded border ${
                             settings.defaultProvider === provider.id
                               ? 'bg-loop-primary text-white border-loop-primary'
-                              : 'bg-white text-loop-text-secondary border-gray-300 hover:border-loop-primary'
+                              : 'bg-loop-panel text-loop-text-secondary border-loop-border hover:border-loop-primary'
                           }`}
                         >
                           {settings.defaultProvider === provider.id ? t('settings.default') : t('settings.setDefault')}
@@ -265,7 +267,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                         <select
                           value={provider.provider}
                           onChange={(e) => handleProviderChange(provider.id, e.target.value)}
-                          className="px-2 py-1.5 border rounded text-sm"
+                          className="px-2 py-1.5 border rounded text-sm bg-loop-input-bg text-loop-text"
                         >
                           {PROVIDER_OPTIONS.map(p => (
                             <option key={p.id} value={p.id}>{p.name}</option>
@@ -274,7 +276,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                         <select
                           value={provider.model}
                           onChange={(e) => handleUpdateProvider(provider.id, { model: e.target.value })}
-                          className="px-2 py-1.5 border rounded text-sm"
+                          className="px-2 py-1.5 border rounded text-sm bg-loop-input-bg text-loop-text"
                         >
                           {models.length > 0 ? (
                             models.map(m => (
@@ -290,7 +292,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                         type="text"
                         value={provider.baseUrl}
                         onChange={(e) => handleUpdateProvider(provider.id, { baseUrl: e.target.value })}
-                        className="w-full px-2 py-1.5 border rounded text-sm"
+                        className="w-full px-2 py-1.5 border rounded text-sm bg-loop-input-bg text-loop-text"
                         placeholder="Base URL"
                       />
 
@@ -300,7 +302,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                             type={showApiKey[provider.id] ? 'text' : 'password'}
                             value={provider.apiKey}
                             onChange={(e) => handleUpdateProvider(provider.id, { apiKey: e.target.value })}
-                            className="w-full px-2 py-1.5 border rounded text-sm pr-10"
+                            className="w-full px-2 py-1.5 border rounded text-sm pr-10 bg-loop-input-bg text-loop-text"
                             placeholder="API Key"
                           />
                           <button
@@ -319,7 +321,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                         <button
                           onClick={() => handleTestConnection(provider.id)}
                           disabled={testResults[provider.id]?.status === 'testing'}
-                          className="px-3 py-1.5 border rounded text-sm hover:bg-gray-50 disabled:opacity-50 flex items-center gap-1"
+                          className="px-3 py-1.5 border rounded text-sm hover:bg-loop-hover-bg disabled:opacity-50 flex items-center gap-1 text-loop-text"
                         >
                           {testResults[provider.id]?.status === 'testing' ? (
                             <>
@@ -356,7 +358,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder={t('password.enterPasswordPlaceholder')}
-                  className="w-full px-2 py-1.5 border rounded text-sm"
+                  className="w-full px-2 py-1.5 border rounded text-sm bg-loop-input-bg text-loop-text"
                 />
               </div>
             )}
@@ -367,10 +369,10 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                 <p className="text-sm text-loop-text-secondary">{t('settings.permissionDesc')}</p>
 
                 {(Object.keys(settings.permissions) as Array<keyof PermissionSettings>).map((key) => (
-                  <div key={String(key)} className="border rounded-lg p-4">
+                  <div key={String(key)} className="border rounded-lg p-4 bg-loop-panel">
                     <div className="flex items-center justify-between mb-2">
                       <span className="font-medium text-sm text-loop-text">{permissionLabels[key]}</span>
-                      <div className="flex gap-1 bg-gray-100 rounded-lg p-0.5">
+                      <div className="flex gap-1 bg-loop-bg rounded-lg p-0.5">
                         {(['allow', 'ask', 'deny'] as const).map((level) => (
                           <button
                             key={level}
@@ -380,7 +382,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                             }}
                             className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
                               settings.permissions[key] === level
-                                ? 'bg-white shadow-sm text-loop-primary'
+                                ? 'bg-loop-panel shadow-sm text-loop-primary'
                                 : 'text-loop-text-secondary hover:text-loop-text'
                             }`}
                           >
@@ -399,13 +401,13 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
               <div className="space-y-4">
                 <h3 className="font-medium text-loop-text">{t('settings.loopControl')}</h3>
 
-                <div className="border rounded-lg p-4 space-y-3">
+                <div className="border rounded-lg p-4 space-y-3 bg-loop-panel">
                   <div>
                     <label className="block text-sm font-medium text-loop-text mb-1">{t('settings.controlMode')}</label>
                     <select
                       value={settings.controlMode}
                       onChange={(e) => updateSettings({ controlMode: e.target.value as any })}
-                      className="w-full px-2 py-1.5 border rounded text-sm"
+                      className="w-full px-2 py-1.5 border rounded text-sm bg-loop-input-bg text-loop-text"
                     >
                       <option value="manual">{t('settings.controlMode.manual')}</option>
                       <option value="semi-auto">{t('settings.controlMode.semiAuto')}</option>
@@ -418,7 +420,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                     <select
                       value={settings.upgradeMode}
                       onChange={(e) => updateSettings({ upgradeMode: e.target.value as any })}
-                      className="w-full px-2 py-1.5 border rounded text-sm"
+                      className="w-full px-2 py-1.5 border rounded text-sm bg-loop-input-bg text-loop-text"
                     >
                       <option value="semi-auto">{t('settings.upgradeMode.semiAuto')}</option>
                       <option value="full-auto">{t('settings.controlMode.fullAuto')}</option>
@@ -433,9 +435,27 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                       max={10}
                       value={settings.failThreshold}
                       onChange={(e) => updateSettings({ failThreshold: parseInt(e.target.value) || 3 })}
-                      className="w-full px-2 py-1.5 border rounded text-sm"
+                      className="w-full px-2 py-1.5 border rounded text-sm bg-loop-input-bg text-loop-text"
                     />
                     <p className="text-xs text-loop-text-secondary mt-1">{t('settings.failThresholdDesc')}</p>
+                  </div>
+                </div>
+
+                {/* 主题切换 */}
+                <h3 className="font-medium text-loop-text">外观</h3>
+                <div className="border rounded-lg p-4 space-y-3 bg-loop-panel">
+                  <div>
+                    <label className="block text-sm font-medium text-loop-text mb-1">主题</label>
+                    <select
+                      value={theme}
+                      onChange={(e) => setTheme(e.target.value as 'light' | 'dark' | 'system')}
+                      className="w-full px-2 py-1.5 border rounded text-sm bg-loop-input-bg text-loop-text"
+                    >
+                      <option value="light">浅色</option>
+                      <option value="dark">深色</option>
+                      <option value="system">跟随系统</option>
+                    </select>
+                    <p className="text-xs text-loop-text-secondary mt-1">选择应用界面主题，深色模式适合夜间使用</p>
                   </div>
                 </div>
               </div>
@@ -496,7 +516,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                         updateSettings({ language: newLang })
                         autoSave(newSettings)
                       }}
-                      className="text-sm border border-neutral-300 dark:border-neutral-600 rounded-md px-2 py-1 bg-white dark:bg-neutral-800"
+                      className="text-sm border border-loop-border rounded-md px-2 py-1 bg-loop-panel"
                     >
                       <option value="zh-CN">{t('settings.language.zh')}</option>
                       <option value="en-US">English</option>
@@ -514,7 +534,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-neutral-500">
+                      <span className="text-xs text-loop-text-secondary">
                         {settings.dockerSandbox?.enabled ? (settings.language === 'en-US' ? 'Enabled' : '已开启') : (settings.language === 'en-US' ? 'Disabled' : '已关闭')}
                       </span>
                       <button
@@ -591,7 +611,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
                     </p>
                   </div>
                   <div className="space-y-2">
-                    <div className="w-full text-sm border border-neutral-300 dark:border-neutral-600 rounded-md px-3 py-2 bg-gray-100 dark:bg-neutral-700 text-neutral-500 truncate">
+                    <div className="w-full text-sm border border-loop-border rounded-md px-3 py-2 bg-loop-bg text-loop-text-secondary truncate">
                       https://github.com/StanleyLi-Bugging/loop-flow
                     </div>
                     <button
