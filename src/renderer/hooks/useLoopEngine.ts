@@ -223,7 +223,10 @@ class LoopOrchestrator {
       // 同时解析变化评估（用于日志和兼容）
       const changeMatch = directorOutput.match(/\[CHANGE:\s*(minimal|major|new)\]/i)
       const changeType = changeMatch ? changeMatch[1].toLowerCase() as 'minimal' | 'major' | 'new' : 'new'
-      const cleanPlan = directorOutput.replace(/\[CONFLICT:\s*(detected|none)\]\s*\n?/i, '').replace(/\[CHANGE:\s*(minimal|major|new)\]\s*\n?/i, '').trim()
+      // 解析快速执行标记（方案 B）
+      const fastExecMatch = directorOutput.match(/\[FAST_EXEC:\s*(true|false)\]/i)
+      const fastExec = fastExecMatch ? fastExecMatch[1].toLowerCase() === 'true' : false
+      const cleanPlan = directorOutput.replace(/\[CONFLICT:\s*(detected|none)\]\s*\n?/i, '').replace(/\[CHANGE:\s*(minimal|major|new)\]\s*\n?/i, '').replace(/\[FAST_EXEC:\s*(true|false)\]\s*\n?/i, '').trim()
 
       // 检查 Director 是否对需求不清楚
       const unclearKeywords = ['不清楚', '不明确', '需要澄清', '缺少信息', '无法确定', 'unclear', 'ambiguous', 'need clarification', 'insufficient information']
@@ -265,14 +268,18 @@ class LoopOrchestrator {
         timestamp: new Date().toISOString()
       })
 
+      if (fastExec) {
+        this.addLog('info', '⚡ 快速执行模式：跳过团队讨论和审核，直接执行')
+      }
+
       if (conflictType === 'none') {
         this.addLog('info', '✅ 冲突检测：无冲突，跳过团队讨论，直接执行')
-      } else {
+      } else if (!fastExec) {
         this.addLog('info', '⚠️ 冲突检测：检测到冲突，需要团队讨论')
       }
 
-      // 手动模式：等待用户批准计划（显示清理后的内容，不含标记）
-      if (settings.controlMode === 'manual') {
+      // 手动模式：等待用户批准计划（快速执行模式下跳过）
+      if (settings.controlMode === 'manual' && !fastExec) {
         const approved = await this.waitForUserApproval(
           '总监确认：计划',
           cleanPlan,
@@ -288,7 +295,27 @@ class LoopOrchestrator {
       let teamDiscussion: string
       let finalPlan: string
 
-      if (conflictType === 'none') {
+      if (fastExec) {
+        // ===== 快速执行：跳过所有讨论和审核 =====
+        teamDiscussion = '（快速执行模式：跳过团队讨论和审核）'
+        finalPlan = cleanPlan
+
+        useStore.getState().addMessage({
+          id: `team-discussion-${Date.now()}`,
+          agentId: 'orchestrator',
+          role: 'assistant',
+          content: '【快速执行】任务简单明确，跳过团队讨论和审核，直接执行',
+          timestamp: new Date().toISOString()
+        })
+
+        useStore.getState().addMessage({
+          id: `final-plan-${Date.now()}`,
+          agentId: director.id,
+          role: 'assistant',
+          content: `【最终计划】\n${finalPlan}`,
+          timestamp: new Date().toISOString()
+        })
+      } else if (conflictType === 'none') {
         // ===== 2. 无冲突：跳过讨论 =====
         teamDiscussion = '（本轮无冲突，已跳过团队讨论）'
         finalPlan = cleanPlan
@@ -551,7 +578,9 @@ class LoopOrchestrator {
       // ===== 5. Reviewer 验收（并行） =====
       let allPassed = true
       let reviewResults: { worker: AgentConfig; reviewText: string; passed: boolean }[] = []
-      if (reviewer && workerOutputs.length > 0) {
+      if (fastExec) {
+        this.addLog('info', '⚡ 快速执行模式：跳过审核员验收')
+      } else if (reviewer && workerOutputs.length > 0) {
         useStore.getState().addActiveAgent(reviewer.id)
         this.addLog('info', `审核员正在验收 ${workerOutputs.length} 个产出...`)
 
@@ -614,7 +643,7 @@ class LoopOrchestrator {
         failCount = 0
         useStore.getState().resetFailCount()
 
-        if (settings.controlMode === 'manual') {
+        if (settings.controlMode === 'manual' && !fastExec) {
           const shouldContinue = await this.waitForUserApproval(
             '总监确认：迭代',
             `本轮迭代 ${iteration} 全部通过。`,
@@ -625,6 +654,9 @@ class LoopOrchestrator {
             this.addLog('info', '用户选择结束')
             break
           }
+        } else if (fastExec) {
+          this.addLog('success', '⚡ 快速执行完成，任务结束')
+          break
         }
       } else {
         failCount++
@@ -1063,7 +1095,11 @@ ${previousPlan.slice(0, 2000)}${previousPlan.length > 2000 ? '...' : ''}
 \`[CONFLICT: detected]\` — 检测到冲突：例如性能冲突（要求轻量化但分配复杂动画）、技术栈冲突、目标冲突等
 \`[CONFLICT: none]\` — 无冲突，任务之间兼容
 
-请诚实评估。如果计划大部分和上一轮一样，只修修补补，请标记 minimal。如果存在任何冲突，必须标记 [CONFLICT: detected]。`
+**快速执行检测**：在冲突检测标记之后，请用一行标记输出本次任务是否可以快速执行：
+\`[FAST_EXEC: true]\` — 任务简单明确（如只创建1-2个文件、简单修改），可直接执行，无需团队讨论和审核
+\`[FAST_EXEC: false]\` — 任务复杂，需要完整团队讨论和审核
+
+请诚实评估。如果计划大部分和上一轮一样，只修修补补，请标记 minimal。如果存在任何冲突，必须标记 [CONFLICT: detected]。如果任务非常简单（如只创建一个 HTML 文件），请标记 [FAST_EXEC: true]。`
     } else {
       changeAssessment = `
 
@@ -1073,7 +1109,11 @@ ${previousPlan.slice(0, 2000)}${previousPlan.length > 2000 ? '...' : ''}
 \`[CONFLICT: detected]\` — 检测到冲突：例如性能冲突、技术栈冲突、目标冲突等
 \`[CONFLICT: none]\` — 无冲突，任务之间兼容
 
-如果存在任何冲突，必须标记 [CONFLICT: detected]。如果任务分配清晰无歧义，标记 [CONFLICT: none]。`
+**快速执行检测**：在冲突检测标记之后，请用一行标记输出本次任务是否可以快速执行：
+\`[FAST_EXEC: true]\` — 任务简单明确（如只创建1-2个文件、简单修改），可直接执行，无需团队讨论和审核
+\`[FAST_EXEC: false]\` — 任务复杂，需要完整团队讨论和审核
+
+如果存在任何冲突，必须标记 [CONFLICT: detected]。如果任务清晰无歧义，标记 [CONFLICT: none]。如果任务非常简单（如只创建一个 HTML 文件或修改一个文件），请标记 [FAST_EXEC: true]。`
     }
 
     return `${director.systemPrompt}
@@ -1160,9 +1200,10 @@ ${checklist || '（未设置验收标准）'}${workspaceHint}
 
 在计划中找到分配给你的具体任务。根据任务要求，使用工具完成工作。
 
-**关于文件操作**：
-- 如果任务要求创建文件（如 HTML、CSS、JS 等），请使用 write_file 工具创建实际文件
-- 如果任务不需要创建文件（如纯分析、讨论、审核），直接在对话中输出结果即可
+**⚠️ 关于文件操作——必须遵守的硬性规则：**
+- 如果任务要求创建文件（如 HTML、CSS、JS、JSON、配置文件等），**你必须调用 write_file 工具写入文件**
+- **绝对禁止在对话中直接输出代码块**（如 \`\`\`html...\`\`\` 或 \`\`\`css...\`\`\`），代码必须写入文件
+- 如果检测到对话中包含代码（如 \`\`\`...\`\`\` 标记），请立即将其写入文件，然后告知文件已创建
 - 每个需要创建的文件都要调用一次 write_file 工具
 - **调用 write_file 时必须同时提供 path 和 content 两个参数，缺一不可**
 - path 必须是相对于你的工作目录的相对路径（如 "test.html"），不能是绝对路径
@@ -1170,7 +1211,7 @@ ${checklist || '（未设置验收标准）'}${workspaceHint}
 - **你的任务通常需要生成文件（如代码、文档、配置），请直接调用 write_file，不要只是口头描述**
 - 如果不确定文件放在哪里，可以参考任务计划中的建议路径，或使用 'src/'、'docs/'、'config/' 等常见目录
 
-**Skill 选择说明**：
+**Skill 选择说明：**
 - 总监可能在计划中建议了某些 Skill 给你使用
 - 你可以根据实际情况选择最适合的 Skill（不一定非要按总监的建议）
 - 如果你选择的 Skill 不存在于可用 Skills 列表中，则回退到总监的建议

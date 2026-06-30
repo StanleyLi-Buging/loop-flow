@@ -383,8 +383,9 @@ ${JSON.stringify(result, null, 2)}`,
       return { error }
     }
 
-    // P3-8: 危险操作白名单——即使 autoApprove 为 true，高风险工具仍保留审批
-    const HIGH_RISK_TOOLS = ['write_file', 'execute_shell', 'execute_code', 'computer']
+    // P3-8: 危险操作白名单——即使 autoApprove 为 true，真正高风险工具仍保留审批
+    // write_file 是核心功能，不在 autoApprove 模式下被阻塞
+    const HIGH_RISK_TOOLS = ['execute_shell', 'execute_code', 'computer']
     const isHighRisk = HIGH_RISK_TOOLS.includes(toolCall.name)
     const requiresApproval = permissionValue === 'ask' || (this.config.autoApprove && isHighRisk)
 

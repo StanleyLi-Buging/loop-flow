@@ -9,6 +9,12 @@
 - **团队讨论闭环修复**：`runDirectorQA` 方法已定义但从未被调用。在团队讨论未达成共识时，先调用总监 QA 回答成员问题，再弹窗问用户，实现“成员提问 → 总监回答 → 用户决策”的完整闭环。
 - **验收标准修复**：AI 设计助手返回的 `acceptanceCriteria` 被完全丢弃。现已解析并保存到 Store 和项目配置，Reviewer 可正常按标准验收。
 
+### ⚡ 执行效率优化（A+B+D 方案）— 解决简单任务执行缓慢的问题
+
+- **方案 A：强制工具调用（Worker Prompt）**：在 `buildWorkerPrompt` 中增加硬性规则——**绝对禁止在对话中直接输出代码块**，代码必须通过 `write_file` 工具写入文件。AI 之前只是在聊天中输出代码，没有实际调用工具，导致“文件夹没建好、文件没开始写”。
+- **方案 B：快速执行模式（Director 智能检测）**：Director 在制定计划时检测任务复杂度，简单任务（如只创建 1-2 个文件）标记 `[FAST_EXEC: true]`。快速执行模式下：**跳过团队讨论、跳过手动审批弹窗、跳过 Reviewer 验收、迭代完成后直接结束**。减少不必要的 API 调用和等待时间。
+- **方案 D：write_file 权限优化（autoApprove）**：将 `write_file` 从 `HIGH_RISK_TOOLS` 白名单中移除。在 `full-auto` 模式下，写入文件不再触发审批弹窗，只有 `execute_shell`、`execute_code`、`computer` 仍保留审批。写入文件是核心功能，不应被阻塞。
+
 ### 🟠 严重级修复（P1）— 修复功能异常或体验极差的问题
 
 - **审批弹窗内容摘要化**：`waitForUserApproval` 和 `waitForUserClarification` 不再塞入 3000-5000 字的完整计划文本，改为自动摘要到 200 字（保留句子完整性）。`ChatPanel` 支持“展开查看完整内容”按钮。
