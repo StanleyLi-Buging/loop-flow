@@ -39,6 +39,46 @@ function execBuffered(cmd, options = {}) {
   });
 }
 
+// ===== 版本管理 =====
+const packageJsonPath = path.join(__dirname, 'package.json');
+let originalVersion = null;
+
+function readVersion() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
+    return pkg.version || '1.0.0';
+  } catch (e) {
+    return '1.0.0';
+  }
+}
+
+function setVersion(version) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
+    if (!originalVersion) {
+      originalVersion = pkg.version;
+    }
+    pkg.version = version;
+    fs.writeFileSync(packageJsonPath, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
+    return true;
+  } catch (e) {
+    log(`❌ 修改版本号失败: ${e.message}`, 'red');
+    return false;
+  }
+}
+
+function restoreVersion() {
+  if (!originalVersion) return;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
+    pkg.version = originalVersion;
+    fs.writeFileSync(packageJsonPath, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
+    log(`   ✓ 版本号已恢复为 ${originalVersion}`, 'green');
+  } catch (e) {
+    log(`⚠️  恢复版本号失败: ${e.message}`, 'yellow');
+  }
+}
+
 function checkNodeVersion() {
   try {
     const version = process.version;
@@ -100,9 +140,12 @@ function cleanBuild() {
   }
 }
 
-function buildApp() {
+function buildApp(version) {
   log('');
   log('🔧 开始构建...', 'yellow');
+  if (version) {
+    log(`   目标版本: ${version}`, 'cyan');
+  }
   log('   步骤: TypeScript 检查 → Vite 构建 → Electron 打包', 'cyan');
   log('');
   
@@ -115,7 +158,7 @@ function buildApp() {
   }
 }
 
-function showResults() {
+function showResults(version) {
   const releaseDir = path.join(__dirname, 'release');
   if (!fs.existsSync(releaseDir)) {
     log('❌ 未找到 release/ 目录', 'red');
@@ -132,6 +175,9 @@ function showResults() {
   logLine('green');
   log('           ✅ 打包成功！                ', 'green');
   logLine('green');
+  if (version) {
+    log(`   版本号: ${version}`, 'cyan');
+  }
   log('');
   log('📂 输出文件:', 'cyan');
   
@@ -149,11 +195,13 @@ function showResults() {
   return true;
 }
 
-function showMenu() {
+function showMenu(currentVersion) {
   log('');
   logLine('cyan');
-  log('      LoopFlow 一键打包工具 v1.1       ', 'cyan');
+  log('      LoopFlow 一键打包工具 v1.2       ', 'cyan');
   logLine('cyan');
+  log('');
+  log(`当前版本: ${currentVersion}`, 'yellow');
   log('');
   log('请选择打包模式:', 'white');
   log('  [1] 标准打包 (安装版 + 便携版)', 'white');
@@ -163,23 +211,50 @@ function showMenu() {
   log('');
 }
 
-function main() {
-  // 如果有命令行参数，直接处理
+function askQuestion(rl, prompt) {
+  return new Promise((resolve) => {
+    rl.question(prompt, (answer) => {
+      resolve(answer.trim());
+    });
+  });
+}
+
+async function main() {
+  // 读取当前版本号
+  const currentVersion = readVersion();
+  
+  // 处理命令行参数
   const args = process.argv.slice(2);
   
+  // --version 指定版本号
+  const versionIdx = args.indexOf('--version');
+  let cmdVersion = null;
+  if (versionIdx !== -1 && args[versionIdx + 1]) {
+    cmdVersion = args[versionIdx + 1];
+  }
+  
+  // --clean 清理
   if (args.includes('--clean')) {
     cleanBuild();
   }
   
+  // --portable-only 仅便携版
   if (args.includes('--portable-only')) {
+    const version = cmdVersion || currentVersion;
+    if (cmdVersion) {
+      setVersion(cmdVersion);
+      log(`📌 版本号已设置为 ${cmdVersion}`, 'cyan');
+    }
     log('');
     log('🔧 开始构建便携版...', 'yellow');
     try {
       exec('npx electron-builder --win portable');
-      showResults();
+      showResults(version);
+      restoreVersion();
       return;
     } catch (e) {
       log('❌ 构建失败', 'red');
+      restoreVersion();
       process.exit(1);
     }
   }
@@ -192,50 +267,83 @@ function main() {
   if (!checkDependencies()) process.exit(1);
   
   // 交互模式
-  if (args.length === 0) {
-    showMenu();
+  if (args.length === 0 || (args.length === 2 && args[0] === '--version')) {
+    showMenu(currentVersion);
     
     const readline = require('readline').createInterface({
       input: process.stdin,
       output: process.stdout
     });
     
-    readline.question('请输入选项 (1-4): ', (choice) => {
+    try {
+      // 询问版本号
+      let version = currentVersion;
+      const versionInput = await askQuestion(readline, `请输入版本号 (回车保持 ${currentVersion}): `);
+      if (versionInput) {
+        // 简单验证版本号格式
+        if (!/^\d+\.\d+\.\d+/.test(versionInput)) {
+          log('⚠️  版本号格式建议为 x.x.x (如 1.0.1)，继续打包...', 'yellow');
+        }
+        version = versionInput;
+        setVersion(version);
+        log(`📌 版本号已设置为 ${version}`, 'cyan');
+      }
+      
+      log('');
+      showMenu(version);
+      
+      const choice = await askQuestion(readline, '请输入选项 (1-4): ');
       readline.close();
       
       switch (choice.trim()) {
         case '1':
-          buildApp();
-          showResults();
+          buildApp(version);
+          showResults(version);
           break;
         case '2':
           cleanBuild();
-          buildApp();
-          showResults();
+          buildApp(version);
+          showResults(version);
           break;
         case '3':
           log('');
           log('🔧 构建便携版...', 'yellow');
           try {
             exec('npx electron-builder --win portable');
-            showResults();
+            showResults(version);
           } catch (e) {
             log('❌ 构建失败', 'red');
+            restoreVersion();
             process.exit(1);
           }
           break;
         case '4':
           log('已退出', 'white');
+          restoreVersion();
           process.exit(0);
         default:
           log('❌ 无效选项', 'red');
+          restoreVersion();
           process.exit(1);
       }
-    });
+      
+      // 打包完成后恢复版本号（如果修改过）
+      restoreVersion();
+    } catch (e) {
+      readline.close();
+      restoreVersion();
+      throw e;
+    }
   } else {
-    // 直接构建
-    buildApp();
-    showResults();
+    // 直接构建（带版本参数）
+    const version = cmdVersion || currentVersion;
+    if (cmdVersion) {
+      setVersion(cmdVersion);
+      log(`📌 版本号已设置为 ${cmdVersion}`, 'cyan');
+    }
+    buildApp(version);
+    showResults(version);
+    restoreVersion();
   }
 }
 

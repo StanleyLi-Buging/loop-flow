@@ -51,6 +51,10 @@
 - **深色模式**：新增 light/dark/system 三档主题切换，CSS 变量统一，Monaco 编辑器主题同步。
 - **类型定义扩展**：`LoopConfig` 新增 `designConversation` 字段，`pendingApproval` 新增 `fullContent` 字段支持展开/收起。
 
+### 🛠 工具增强
+
+- **一键打包脚本支持版本号输入**：`build.js` 和 `一键打包.bat` 升级至 v1.2，支持交互式输入版本号（回车保持当前版本），打包完成后自动恢复原始版本号。同时支持命令行参数 `--version x.x.x` 直接指定版本。
+
 ---
 
 **兼容性说明**：
